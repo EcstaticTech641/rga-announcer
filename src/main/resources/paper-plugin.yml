@@ -1,0 +1,22 @@
+name: RonlabAnnouncer
+version: '1.0.0-SNAPSHOT'
+main: com.ronlab.announcer.RonlabAnnouncer
+api-version: '26.2'
+description: Rich announcement companion plugin for Ronlab Game Assistant.
+load: BEFORE
+join-classpath: true
+
+dependencies:
+  server:
+    RonlabGameAssistant:
+      load: BEFORE
+      required: true
+      join-classpath: true
+
+permissions:
+  rga.alerts:
+    description: Allows using /rga alerts toggle and /rga alerts stats commands.
+    default: true
+  rga.alerts.admin:
+    description: Allows administrative management of rga announcements.
+    default: op
