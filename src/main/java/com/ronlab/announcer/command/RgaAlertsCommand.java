@@ -50,7 +50,8 @@ public class RgaAlertsCommand implements BasicCommand {
             }
 
             UUID uuid = player.getUniqueId();
-            boolean isOptedOut = alertsManager.toggleOptOut(uuid);
+            boolean isOptedOut = alertsManager.toggleAlerts(uuid);
+
 
             if (isOptedOut) {
                 player.sendMessage(Component.text("[Ronlab] Game announcements turned OFF. Type ", NamedTextColor.RED)

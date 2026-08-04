@@ -57,7 +57,7 @@ public class SessionStatsManagerTest {
     }
 
     @Test
-    public void testCapacityEviction() {
+    public void testFiftyItemCapacityBound() {
         for (int i = 0; i < 60; i++) {
             String arena = "arena-" + i;
             SessionStatsManager.MatchStatsRecord record = new SessionStatsManager.MatchStatsRecord(
@@ -74,9 +74,32 @@ public class SessionStatsManagerTest {
             statsManager.recordMatchStats(record);
         }
 
-        // Oldest match (arena-0) should have been evicted due to max capacity of 50
+        // Oldest match (arena-0) should have been evicted due to max capacity limit of 50
         assertNull(statsManager.getMatchStats("arena-0"));
         // Recent match (arena-59) should be present
         assertNotNull(statsManager.getMatchStats("arena-59"));
+    }
+
+    @Test
+    public void testTtlEvictionOfExpiredStats() {
+        String arena = "expired-arena";
+        long oneHourAndOneMinuteAgo = System.currentTimeMillis() - (61 * 60 * 1000L);
+
+        SessionStatsManager.MatchStatsRecord expiredRecord = new SessionStatsManager.MatchStatsRecord(
+                "rga:game",
+                "Game",
+                arena,
+                null,
+                "Player",
+                30L,
+                List.of(),
+                Map.of(),
+                oneHourAndOneMinuteAgo
+        );
+
+        statsManager.recordMatchStats(expiredRecord);
+
+        // Fetching match stats triggers cleanupStaleData, evicting entries older than 1 hour TTL
+        assertNull(statsManager.getMatchStats(arena));
     }
 }

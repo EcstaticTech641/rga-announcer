@@ -1,7 +1,8 @@
 package com.ronlab.announcer;
 
-
 import com.ronlab.announcer.command.RgaAlertsCommand;
+import com.ronlab.announcer.config.ConfigManager;
+import com.ronlab.announcer.discord.DiscordWebhookBridge;
 import com.ronlab.announcer.listener.AnnouncerEventListener;
 import com.ronlab.announcer.manager.AlertsManager;
 import com.ronlab.announcer.stats.SessionStatsManager;
@@ -20,8 +21,10 @@ import java.util.List;
 @NullMarked
 public class RonlabAnnouncer extends JavaPlugin {
 
+    private @Nullable ConfigManager configManager;
     private @Nullable AlertsManager alertsManager;
     private @Nullable SessionStatsManager statsManager;
+    private @Nullable DiscordWebhookBridge discordBridge;
     private @Nullable File alertsFile;
 
     @Override
@@ -31,6 +34,17 @@ public class RonlabAnnouncer extends JavaPlugin {
                 getDataFolder().mkdirs();
             }
 
+            // Save default config.yml if missing
+            saveDefaultConfig();
+
+            // Load configuration
+            configManager = new ConfigManager(getLogger());
+            configManager.loadFromConfig(getConfig());
+
+            // Initialize Discord webhook bridge
+            discordBridge = new DiscordWebhookBridge(configManager, getLogger());
+
+            // Initialize alerts.yml storage
             alertsFile = new File(getDataFolder(), "alerts.yml");
             alertsManager = new AlertsManager(getLogger());
             alertsManager.loadFromDisk(alertsFile);
@@ -39,7 +53,7 @@ public class RonlabAnnouncer extends JavaPlugin {
 
             // Register event listener
             getServer().getPluginManager().registerEvents(
-                    new AnnouncerEventListener(alertsManager, statsManager, getLogger()),
+                    new AnnouncerEventListener(alertsManager, statsManager, configManager, discordBridge, getLogger()),
                     this
             );
 
@@ -72,10 +86,17 @@ public class RonlabAnnouncer extends JavaPlugin {
             if (statsManager != null) {
                 statsManager.clearAll();
             }
+            if (discordBridge != null) {
+                discordBridge.shutdown();
+            }
             getLogger().info("[rga-announcer] RonlabAnnouncer disabled.");
         } catch (Throwable t) {
             getLogger().warning("[rga-announcer] Error during plugin disable: " + t.getMessage());
         }
+    }
+
+    public @Nullable ConfigManager getConfigManager() {
+        return configManager;
     }
 
     public @Nullable AlertsManager getAlertsManager() {
@@ -84,5 +105,9 @@ public class RonlabAnnouncer extends JavaPlugin {
 
     public @Nullable SessionStatsManager getStatsManager() {
         return statsManager;
+    }
+
+    public @Nullable DiscordWebhookBridge getDiscordBridge() {
+        return discordBridge;
     }
 }

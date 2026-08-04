@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -18,7 +19,7 @@ import java.util.logging.Logger;
  * Manages player opt-out preferences for game announcement alerts.
  * <p>
  * Maintains a thread-safe set of player UUIDs who have opted out of broadcasts,
- * with persistence to local {@code alerts.yml}.
+ * supporting asynchronous file persistence to local {@code alerts.yml}.
  */
 @NullMarked
 public class AlertsManager {
@@ -41,6 +42,17 @@ public class AlertsManager {
             return false;
         }
         return optedOutPlayers.contains(uuid);
+    }
+
+    /**
+     * Toggles the opt-out status for the specified player UUID.
+     * Alias for {@link #toggleOptOut(UUID)}.
+     *
+     * @param uuid player UUID to toggle
+     * @return true if player is now opted out, false if player is now opted in
+     */
+    public boolean toggleAlerts(UUID uuid) {
+        return toggleOptOut(uuid);
     }
 
     /**
@@ -81,6 +93,16 @@ public class AlertsManager {
     }
 
     /**
+     * Loads opted-out player UUIDs from disk file.
+     * Alias for {@link #loadFromDisk(File)}.
+     *
+     * @param file target alerts.yml file
+     */
+    public void loadOptOuts(File file) {
+        loadFromDisk(file);
+    }
+
+    /**
      * Loads opted-out player UUIDs from the given YAML file.
      *
      * @param file target alerts.yml file
@@ -109,7 +131,17 @@ public class AlertsManager {
     }
 
     /**
-     * Saves currently opted-out player UUIDs to the given YAML file.
+     * Asynchronously saves currently opted-out player UUIDs to the given YAML file.
+     *
+     * @param file target alerts.yml file
+     * @return CompletableFuture representing the async save operation
+     */
+    public CompletableFuture<Void> saveToDiskAsync(File file) {
+        return CompletableFuture.runAsync(() -> saveToDisk(file));
+    }
+
+    /**
+     * Synchronously saves currently opted-out player UUIDs to the given YAML file.
      *
      * @param file target alerts.yml file
      */

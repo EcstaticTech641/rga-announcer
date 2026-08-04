@@ -1,101 +1,105 @@
-# rga-announcer (Ronlab Game Assistant Announcement Companion)
+# rga-announcer
 
-A modern, fail-safe companion plugin for **Ronlab Game Assistant (RGA)** that delivers rich, interactive minigame announcements, hover tooltip cards, player alert preferences, and match statistics summaries on PaperMC servers.
+**Version**: `1.0.0-SNAPSHOT`  
+**Specification Standard**: ASD-STE100 (Simplified Technical English)
 
----
-
-## Overview
-
-### **What It Does**
-`rga-announcer` listens for RGA lifecycle events (`MinigameStartEvent`, `MinigameConcludeEvent`, `RGAGameRequestConcludeEvent`) and broadcasts formatted, contextual announcements to online players across the server network.
-
-- **Interactive Start Announcements**: Displays minigame type, host player, arena name, an interactive **`[Spectate]`** button (`/rga spectate <arenaId>`), and a hover card showing Mode, Arena, and Player Count.
-- **Interactive Conclusion Announcements**: Announces winner name, minigame type, match duration (e.g. `1m 30s`), and an interactive **`[View Stats]`** button (`/rga alerts stats <arenaId>`).
-- **Smart Audience Filtering**: Automatically filters out players currently participating in active minigames (to prevent gameplay chat clutter), and formats messages based on player location:
-  - **Hub Players**: Receive full interactive Kyori Adventure components (hover cards + click events).
-  - **SMP / Creative Players**: Receive a subtle, single-line plain text announcement (e.g., `[Ronlab] A Spleef match just started.`).
-- **Player Opt-Out System**: Allows players to toggle announcement alerts on or off via `/rga alerts` (or `/rga alerts toggle`), persisting choices to `alerts.yml`.
-- **Private Match Summary**: Clicking `[View Stats]` displays a private, detailed match statistics summary in chat.
+`rga-announcer` is a companion plugin for **Ronlab Game Assistant (RGA)**. It formats chat announcements, displays hover tooltip cards, sends Discord Webhooks, and manages player alert preferences on PaperMC servers.
 
 ---
 
-## Architecture & System Design
+## 1. Description
 
-```
-rga-announcer (com.ronlab.announcer)
-├── RonlabAnnouncer          → Plugin lifecycle & Paper BasicCommand registration
-├── manager/
-│   └── AlertsManager        → Thread-safe Set<UUID> opt-out storage & alerts.yml persistence
-├── stats/
-│   └── SessionStatsManager  → Session start timestamps & TTL-bound match stats caching (max 50, 1h TTL)
-├── formatter/
-│   └── AnnouncementFormatter→ Kyori Adventure component builder & null-safe formatters
-├── listener/
-│   └── AnnouncerEventListener → Listens to RGA events with audience filtering & try-catch error boundaries
-└── command/
-    └── RgaAlertsCommand     → Implements Paper's BasicCommand interface for /rga alerts
-```
+The plugin performs the following tasks:
+- Listens to minigame lifecycle events from `rga-api`.
+- Formats interactive chat messages with hover cards and clickable buttons (`[Spectate]`, `[View Stats]`).
+- Filters online players to prevent chat spam during active matches.
+- Routes interactive components to Hub players and plain text to SMP/Creative players.
+- Sends non-blocking Discord Webhook embed notifications.
+- Manages player opt-out settings and saves data to `alerts.yml`.
 
 ---
 
-## Technical Baseline
+## 2. Requirements
 
-| Parameter | Value / Requirement | Rationale |
-| :--- | :--- | :--- |
-| **Java Baseline** | Java 25 (`bytecode target 25`) | Platform standardization |
-| **Server Target** | Paper 26.2+ | Modern Paper API & Kyori Adventure compatibility |
-| **RGA API Baseline** | `com.ronlab:rga-api:1.13.0-SNAPSHOT` | Access to minigame lifecycle events |
-| **Plugin Meta** | `load: BEFORE`, `join-classpath: true` | Ensures core API classloader visibility |
-| **Command Framework** | `io.papermc.paper.command.brigadier.BasicCommand` | Complies with modern Paper command standards |
+- **Minecraft Server**: PaperMC 26.2 or newer
+- **Java Version**: Java 25 or newer
+- **Core Dependency**: `RonlabGameAssistant` (`com.ronlab:rga-api:1.13.0-SNAPSHOT`)
 
 ---
 
-## Commands & Permissions
+## 3. Setup Directions
+
+Follow these steps to install and configure `rga-announcer`:
+
+1. **Download Plugin**: Build or download `rga-announcer-1.0.0-SNAPSHOT.jar`.
+2. **Copy Jar File**: Place `rga-announcer-1.0.0-SNAPSHOT.jar` inside your server `plugins/` directory.
+3. **Start Server**: Start the server to generate default configuration files (`config.yml` and `alerts.yml`).
+4. **Configure Discord Webhook** *(Optional)*:
+   - Open `plugins/RonlabAnnouncer/config.yml`.
+   - Set `discord.enabled` to `true`.
+   - Insert your Discord Webhook URL into `discord.webhook-url`.
+5. **Verify Installation**: Execute `/rga alerts` in-game to verify command responsiveness.
+
+---
+
+## 4. Commands and Permissions
 
 ### Commands
 
-| Command | Usage | Description |
+| Command | Syntax | Function |
 | :--- | :--- | :--- |
-| `/rga alerts` | `/rga alerts [toggle]` | Toggles game announcement broadcasts for the executing player. |
-| `/rga alerts stats` | `/rga alerts stats <arenaId>` | Views detailed private match statistics for a recent game session. |
-
-> [!NOTE]
-> `/rga-alerts` is also registered as an alias.
+| `/rga alerts` | `/rga alerts [toggle]` | Toggles announcement alerts for the executing player. |
+| `/rga alerts stats` | `/rga alerts stats <arenaId>` | Displays private match statistics summary. |
 
 ### Permissions
 
-| Node | Description | Default |
+| Permission Node | Description | Default Access |
 | :--- | :--- | :--- |
-| `rga.alerts` | Allows toggling alerts and viewing match stats (`/rga alerts`). | `true` (all players) |
-| `rga.alerts.admin` | Wildcard administrative control for announcer features. | `op` |
+| `rga.alerts` | Grants access to `/rga alerts` toggle and stats commands. | `true` (All Players) |
+| `rga.alerts.admin` | Grants administrative control for announcer operations. | `op` (Operators) |
 
 ---
 
-## Rules of Engagement & Fail Safety
+## 5. Configuration File (`config.yml`)
 
-1. **Pure Presentation**: Handles chat formatting, hover tooltips, and click events only. Does not alter game state, player locations, or inventories.
-2. **Robust Exception Handling**: All Kyori Adventure component building and event processing logic is wrapped in `try-catch` blocks. If an event payload has null or malformed data, it fails silently to the console logger and never throws an unhandled exception back to the Paper event dispatcher.
-3. **Zero Core Modifications**: Decoupled from RGA Core, integrating exclusively via the `rga-api` module.
-4. **Memory Leak Prevention**: `SessionStatsManager` includes automatic TTL eviction and capacity bounds to keep memory bounded during long server uptimes.
+```yaml
+# rga-announcer configuration
+discord:
+  enabled: false
+  webhook-url: "https://discord.com/api/webhooks/YOUR_WEBHOOK_URL"
+announcements:
+  enable-hub-interactive: true
+  enable-smp-plaintext: true
+```
+
+### Parameter Reference
+
+- `discord.enabled` (`boolean`): Set to `true` to send Discord Webhook messages. Default is `false`.
+- `discord.webhook-url` (`string`): The HTTP URL of your Discord Webhook.
+- `announcements.enable-hub-interactive` (`boolean`): Set to `true` to send interactive Adventure components to Hub players. Default is `true`.
+- `announcements.enable-smp-plaintext` (`boolean`): Set to `true` to send single-line plain text messages to SMP/Creative players. Default is `true`.
 
 ---
 
-## Building from Source
+## 6. Build from Source
 
 ### Requirements
-- **Java**: 25 or later
-- **Maven**: 3.9 or later
-- **RGA API**: `com.ronlab:rga-api:1.13.0-SNAPSHOT` installed in local Maven repository or available via build path.
+- **Java Development Kit (JDK)**: Version 25
+- **Apache Maven**: Version 3.9 or newer
 
 ### Build Command
+
+Execute this command in the repository root:
+
 ```bash
 mvn clean package
 ```
 
-The output JAR will be generated at `target/rga-announcer-1.0.0-SNAPSHOT.jar`. Place this JAR in your server's `plugins/` directory.
+The compiled output file is created at:
+`target/rga-announcer-1.0.0-SNAPSHOT.jar`
 
 ---
 
-## License
+## 7. License
 
-See [LICENSE](LICENSE) file in repository.
+This project is licensed under the Apache License 2.0. See the [LICENSE](LICENSE) file for details.

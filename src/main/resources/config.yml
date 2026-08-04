@@ -1,0 +1,7 @@
+# rga-announcer configuration
+discord:
+  enabled: false
+  webhook-url: "https://discord.com/api/webhooks/YOUR_WEBHOOK_URL"
+announcements:
+  enable-hub-interactive: true
+  enable-smp-plaintext: true

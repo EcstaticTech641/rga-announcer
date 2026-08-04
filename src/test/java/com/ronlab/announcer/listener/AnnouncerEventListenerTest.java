@@ -1,9 +1,12 @@
 package com.ronlab.announcer.listener;
 
+import com.ronlab.announcer.config.ConfigManager;
+import com.ronlab.announcer.discord.DiscordWebhookBridge;
 import com.ronlab.announcer.manager.AlertsManager;
 import com.ronlab.announcer.stats.SessionStatsManager;
 import com.ronlab.rga.api.event.MinigameConcludeEvent;
 import com.ronlab.rga.api.event.MinigameStartEvent;
+import com.ronlab.rga.api.event.RGAGameRequestConcludeEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -16,12 +19,19 @@ import static org.junit.jupiter.api.Assertions.*;
 public class AnnouncerEventListenerTest {
 
     private AnnouncerEventListener listener;
+    private AlertsManager alertsManager;
+    private SessionStatsManager statsManager;
+    private ConfigManager configManager;
+    private DiscordWebhookBridge discordBridge;
 
     @BeforeEach
     public void setUp() {
-        AlertsManager alertsManager = new AlertsManager(Logger.getLogger("TestLogger"));
-        SessionStatsManager statsManager = new SessionStatsManager();
-        listener = new AnnouncerEventListener(alertsManager, statsManager, Logger.getLogger("TestLogger"));
+        Logger logger = Logger.getLogger("EventListenerTestLogger");
+        alertsManager = new AlertsManager(logger);
+        statsManager = new SessionStatsManager();
+        configManager = new ConfigManager(logger);
+        discordBridge = new DiscordWebhookBridge(configManager, logger);
+        listener = new AnnouncerEventListener(alertsManager, statsManager, configManager, discordBridge, logger);
     }
 
     @Test
@@ -48,5 +58,23 @@ public class AnnouncerEventListenerTest {
 
         MinigameConcludeEvent malformedConclude = new MinigameConcludeEvent(null, null, null, null, null);
         assertDoesNotThrow(() -> listener.onMinigameConclude(malformedConclude));
+
+        RGAGameRequestConcludeEvent malformedRequest = new RGAGameRequestConcludeEvent(null, null, null, null, null, null);
+        assertDoesNotThrow(() -> listener.onGameRequestConclude(malformedRequest));
+    }
+
+    @Test
+    public void testSessionStatsRecordingOnMinigameEvents() {
+        String worldName = "spleef-match-world";
+        MinigameStartEvent startEvent = new MinigameStartEvent("rga:spleef", "Spleef", worldName, List.of());
+        listener.onMinigameStart(startEvent);
+
+        MinigameConcludeEvent concludeEvent = new MinigameConcludeEvent("rga:spleef", "Spleef", worldName, List.of(), java.util.Map.of());
+        listener.onMinigameConclude(concludeEvent);
+
+        SessionStatsManager.MatchStatsRecord stats = statsManager.getMatchStats(worldName);
+        assertNotNull(stats);
+        assertEquals("Spleef", stats.minigameName());
+        assertEquals(worldName, stats.worldName());
     }
 }

@@ -1,5 +1,7 @@
 package com.ronlab.announcer.listener;
 
+import com.ronlab.announcer.config.ConfigManager;
+import com.ronlab.announcer.discord.DiscordWebhookBridge;
 import com.ronlab.announcer.formatter.AnnouncementFormatter;
 import com.ronlab.announcer.manager.AlertsManager;
 import com.ronlab.announcer.stats.SessionStatsManager;
@@ -29,13 +31,27 @@ public class AnnouncerEventListener implements Listener {
 
     private final AlertsManager alertsManager;
     private final SessionStatsManager statsManager;
+    private final @Nullable ConfigManager configManager;
+    private final @Nullable DiscordWebhookBridge discordBridge;
     private final Logger logger;
 
     public AnnouncerEventListener(AlertsManager alertsManager, SessionStatsManager statsManager, Logger logger) {
+        this(alertsManager, statsManager, null, null, logger);
+    }
+
+    public AnnouncerEventListener(AlertsManager alertsManager, SessionStatsManager statsManager, @Nullable ConfigManager configManager, Logger logger) {
+        this(alertsManager, statsManager, configManager, null, logger);
+    }
+
+    public AnnouncerEventListener(AlertsManager alertsManager, SessionStatsManager statsManager, @Nullable ConfigManager configManager, @Nullable DiscordWebhookBridge discordBridge, Logger logger) {
         this.alertsManager = alertsManager;
         this.statsManager = statsManager;
+        this.configManager = configManager;
+        this.discordBridge = discordBridge;
         this.logger = logger;
     }
+
+
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onMinigameStart(MinigameStartEvent event) {
@@ -50,8 +66,14 @@ public class AnnouncerEventListener implements Listener {
                 statsManager.recordSessionStart(worldName);
             }
 
-            Component interactiveBroadcast = AnnouncementFormatter.buildStartBroadcast(event, logger);
-            Component plainTextBroadcast = AnnouncementFormatter.buildPlainTextStart(event, logger);
+            Component interactiveBroadcast = AnnouncementFormatter.formatStartAnnouncement(event, logger);
+            Component plainTextBroadcast = AnnouncementFormatter.formatPlaintextStart(event, logger);
+
+            if (discordBridge != null) {
+                discordBridge.sendMatchStartEmbed(event);
+            }
+
+
 
             List<UUID> matchPlayers = (event.getPlayerUuids() != null) ? event.getPlayerUuids() : List.of();
 
@@ -70,10 +92,15 @@ public class AnnouncerEventListener implements Listener {
 
                 // 3. Contextual formatting based on player world context
                 if (isHubWorld(player.getWorld())) {
-                    player.sendMessage(interactiveBroadcast);
+                    if (configManager == null || configManager.isHubInteractiveEnabled()) {
+                        player.sendMessage(interactiveBroadcast);
+                    }
                 } else {
-                    player.sendMessage(plainTextBroadcast);
+                    if (configManager == null || configManager.isSmpPlaintextEnabled()) {
+                        player.sendMessage(plainTextBroadcast);
+                    }
                 }
+
             }
         } catch (Throwable t) {
             logger.warning("[rga-announcer] Handled exception in onMinigameStart: " + t.getMessage());
@@ -109,8 +136,14 @@ public class AnnouncerEventListener implements Listener {
             );
             statsManager.recordMatchStats(matchRecord);
 
-            Component interactiveBroadcast = AnnouncementFormatter.buildConcludeBroadcast(event, durationSeconds, logger);
-            Component plainTextBroadcast = AnnouncementFormatter.buildPlainTextConclude(event, logger);
+            Component interactiveBroadcast = AnnouncementFormatter.formatConcludeAnnouncement(event, durationSeconds, logger);
+            Component plainTextBroadcast = AnnouncementFormatter.formatPlaintextConclude(event, logger);
+
+            if (discordBridge != null) {
+                discordBridge.sendMatchConcludeEmbed(event, durationSeconds);
+            }
+
+
 
             for (Player player : Bukkit.getOnlinePlayers()) {
                 if (player == null) continue;
@@ -127,10 +160,15 @@ public class AnnouncerEventListener implements Listener {
 
                 // 3. Contextual formatting based on player world context
                 if (isHubWorld(player.getWorld())) {
-                    player.sendMessage(interactiveBroadcast);
+                    if (configManager == null || configManager.isHubInteractiveEnabled()) {
+                        player.sendMessage(interactiveBroadcast);
+                    }
                 } else {
-                    player.sendMessage(plainTextBroadcast);
+                    if (configManager == null || configManager.isSmpPlaintextEnabled()) {
+                        player.sendMessage(plainTextBroadcast);
+                    }
                 }
+
             }
         } catch (Throwable t) {
             logger.warning("[rga-announcer] Handled exception in onMinigameConclude: " + t.getMessage());
