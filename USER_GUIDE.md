@@ -1,7 +1,9 @@
 # rga-announcer User & Administrator Guide
 
 **Version**: `1.0.0-SNAPSHOT`  
-**Specification Standard**: ASD-STE100 (Simplified Technical English)
+**Specification Standard**: ASD-STE100 (Simplified Technical English)  
+**Target Environment**: Java 25 | PaperMC 26.2  
+**Architecture Standard**: Micro-Companion Architecture (CPMK)
 
 This guide provides simple instructions for server administrators and players using `rga-announcer`.
 
@@ -12,9 +14,9 @@ This guide provides simple instructions for server administrators and players us
 Follow these steps to deploy `rga-announcer`:
 
 1. **Verify Requirements**:
-   - Ensure the server runs PaperMC version 26.2 or newer.
+   - Ensure the server runs PaperMC version 26.2 or newer (`api-version: '26.2'`).
    - Ensure Java 25 is installed.
-   - Ensure `RonlabGameAssistant` (`rga-plugin`) is installed in the `plugins/` directory.
+   - Ensure `RonlabGameAssistant` (`rga-core`) is installed in the `plugins/` directory.
 
 2. **Install Plugin**:
    - Copy `rga-announcer-1.0.0-SNAPSHOT.jar` to `plugins/`.
@@ -27,22 +29,47 @@ Follow these steps to deploy `rga-announcer`:
 
 ---
 
-## 2. Player Features & Usage
+## 2. CPMK Event Bus Integration & Scoreboard Guidelines
 
-### 2.1 Opting Out of Announcements
+### 2.1 Event Bus Payload Architecture
+`rga-announcer` communicates as a self-contained module strictly over the `rga-api` event bus:
+- **`MinigameStartEvent`**: Dispatched by `rga-core` when a minigame match begins. `rga-announcer` listens for this payload to broadcast match start alerts (`[Spectate]`) and trigger Discord webhook notifications.
+- **`MinigameConcludeEvent`**: Dispatched by `rga-core` when a minigame concludes. `rga-announcer` listens for this payload to broadcast victory cards (`[View Stats]`), log statistics, and trigger Discord webhooks.
+
+### 2.2 Scoreboard & Player Handling Rules
+When creating or integrating sidebar scoreboards in CPMK minigames:
+- **Margin Number Suppression**: Use PaperMC's `objective.numberFormat(NumberFormat.blank())` across all sidebar scoreboards to suppress default red margin numbers.
+- **Post-Teleport Assignment**: Assign scoreboards (`player.setScoreboard(scoreboard)`) strictly during post-teleport spawn phases to avoid client chunk-loading hangs.
+- **Teardown & Cleanup**: On `MinigameConcludeEvent`, invoke `player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard())` and unregister temporary scoreboard objectives.
+
+---
+
+## 3. Solo QA Developer Mode (`initialPlayerCount == 1`)
+
+Server administrators and QA testers can run minigame testing in single-player mode:
+
+- **Activation**: Triggers automatically whenever `initialPlayerCount == 1` at match start.
+- **Freeze Win Conditions**: Standard minigame victory and conclude conditions are frozen during Solo QA Mode.
+- **Continuous QA Testing**: Allows single developers to continuously test arena features, map resets, pedestal/spawn vectors, fall thresholds, time limits, and minigame mechanics without premature match termination.
+
+---
+
+## 4. Player Features & Usage
+
+### 4.1 Opting Out of Announcements
 Players can turn off announcement alerts at any time.
 
 - Execute command: `/rga alerts`
 - Chat message returned: `[Ronlab] Game announcements turned OFF.`
 - Execute command again to turn announcements back ON.
 
-### 2.2 Spectating Active Matches
+### 4.2 Spectating Active Matches
 When a minigame starts, players in the Hub receive a message with a green **`[Spectate]`** button.
 
 - Hover over the minigame name to view match details (Mode, Arena, Player Count).
 - Click **`[Spectate]`** to execute `/rga spectate <arenaId>` and teleport to the match world.
 
-### 2.3 Viewing Match Statistics
+### 4.3 Viewing Match Statistics
 When a minigame concludes, players receive a message with a gold **`[View Stats]`** button.
 
 - Click **`[View Stats]`** (or type `/rga alerts stats <arenaId>`).
@@ -50,7 +77,22 @@ When a minigame concludes, players receive a message with a gold **`[View Stats]
 
 ---
 
-## 3. Discord Webhook Setup
+## 5. Configuration Reference (`config.yml`)
+
+### Configuration Parameters
+- **`discord.enabled`**: Enables or disables Discord webhook match notifications (`true` or `false`).
+- **`discord.webhook-url`**: HTTP URL for the Discord channel webhook integration.
+- **`announcements.enable-hub-interactive`**: Enables rich interactive Adventure components with hover/click options for Hub players.
+- **`announcements.enable-smp-plaintext`**: Enables clean single-line text announcements for SMP/Creative world players.
+
+### Arena Schema Parameters (Companion Reference)
+- **`pedestal/spawn vectors`**: X, Y, Z coordinates defining spawn positions and winner pedestal locations.
+- **`time limits`**: Maximum duration in seconds before automatic match conclusion.
+- **`fall thresholds`**: Y-level boundary coordinates that trigger player void resets or elimination.
+
+---
+
+## 6. Discord Webhook Setup
 
 Follow these steps to route minigame announcements to a Discord channel:
 
@@ -69,7 +111,7 @@ Follow these steps to route minigame announcements to a Discord channel:
 
 ---
 
-## 4. Troubleshooting & FAQ
+## 7. Troubleshooting & FAQ
 
 ### Problem: Announcements do not appear in chat.
 - **Cause 1**: You executed `/rga alerts` and opted out. Execute `/rga alerts` to turn alerts back ON.
@@ -79,3 +121,4 @@ Follow these steps to route minigame announcements to a Discord channel:
 ### Problem: Discord Webhook messages are not sending.
 - **Cause 1**: `discord.enabled` is set to `false`.
 - **Cause 2**: `discord.webhook-url` is empty or invalid.
+

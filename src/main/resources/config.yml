@@ -1,7 +1,33 @@
-# rga-announcer configuration
+# ==============================================================================
+# RonlabAnnouncer Configuration Schema (PaperMC 26.2 / CPMK Standard)
+# ==============================================================================
+#
+# SOLO QA DEVELOPER MODE (initialPlayerCount == 1):
+# ------------------------------------------------------------------------------
+# When a minigame match starts with a single player (initialPlayerCount == 1),
+# Solo QA Developer Mode is active. In Solo QA Mode, standard match win/conclude
+# conditions freeze to allow developers and QA testers to continuously test map
+# resets, pedestal/spawn vectors, fall thresholds, time limits, and arena mechanics
+# without premature match conclusion.
+#
+# CPMK COMPANION & ARENA SCHEMA PARAMETER REFERENCE:
+# ------------------------------------------------------------------------------
+# - pedestal/spawn vectors: X/Y/Z location vectors for player arena spawns and winner pedestals.
+# - time limits: Maximum match duration limit in seconds before automated conclusion.
+# - fall thresholds: Y-level coordinate boundaries triggering player elimination or void reset.
+# ==============================================================================
+
+# Discord Webhook integration settings
 discord:
+  # Enable or disable Discord webhook match notifications (true = enabled, false = disabled)
   enabled: false
+  # Target HTTP Webhook URL generated from Discord Channel Settings -> Integrations -> Webhooks
   webhook-url: "https://discord.com/api/webhooks/YOUR_WEBHOOK_URL"
+
+# Announcement broadcast parameters across server world types
 announcements:
+  # Send rich interactive Adventure components with hover cards and click actions to Hub world players
   enable-hub-interactive: true
+  # Send clean single-line plain text broadcast notifications to SMP/Creative world players
   enable-smp-plaintext: true
+

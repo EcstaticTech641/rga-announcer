@@ -3,6 +3,7 @@ package com.ronlab.announcer.formatter;
 import com.ronlab.rga.api.event.MinigameConcludeEvent;
 import com.ronlab.rga.api.event.MinigameStartEvent;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -185,7 +186,7 @@ public class AnnouncementFormatter {
     public static Component buildPrivateStatsSummary(String minigameName, String arenaName, String winnerName, long durationSeconds, Map<UUID, Number> scores) {
         String formattedTime = formatDuration(durationSeconds);
 
-        Component.Builder builder = Component.text()
+        TextComponent.Builder builder = Component.text()
                 .append(Component.text("═══════════════════════════════════════\n", NamedTextColor.DARK_GRAY))
                 .append(Component.text("       ★ MATCH STATISTICS SUMMARY ★      \n", NamedTextColor.GOLD, TextDecoration.BOLD))
                 .append(Component.text("Minigame: ", NamedTextColor.GRAY))
@@ -250,12 +251,19 @@ public class AnnouncementFormatter {
      */
     public static String getPlayerName(UUID uuid) {
         if (uuid == null) return "Unknown";
-        Player player = Bukkit.getPlayer(uuid);
-        if (player != null && player.isOnline()) {
-            return player.getName();
-        }
-        String offlineName = Bukkit.getOfflinePlayer(uuid).getName();
-        return (offlineName != null && !offlineName.isBlank()) ? offlineName : uuid.toString().substring(0, 8);
+        try {
+            if (Bukkit.getServer() != null) {
+                Player player = Bukkit.getPlayer(uuid);
+                if (player != null && player.isOnline()) {
+                    return player.getName();
+                }
+                String offlineName = Bukkit.getOfflinePlayer(uuid).getName();
+                if (offlineName != null && !offlineName.isBlank()) {
+                    return offlineName;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return uuid.toString().substring(0, 8);
     }
 
     /**
