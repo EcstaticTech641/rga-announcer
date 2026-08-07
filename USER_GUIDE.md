@@ -1,6 +1,6 @@
 # rga-announcer User & Administrator Guide
 
-**Version**: `1.0.2`  
+**Version**: `1.0.3`  
 **Specification Standard**: ASD-STE100 (Simplified Technical English)  
 **Target Environment**: Java 25 | PaperMC 26.2  
 **Architecture Standard**: Micro-Companion Architecture (CPMK)
@@ -19,11 +19,12 @@ Follow these steps to deploy `rga-announcer`:
    - Ensure `RonlabGameAssistant` (`rga-core`) is installed in the `plugins/` directory.
 
 2. **Install Plugin**:
-   - Copy `rga-announcer-1.0.2.jar` to `plugins/`.
+   - Copy `rga-announcer-1.0.3.jar` to `plugins/`.
    - Start the server.
 
 3. **Configure Settings**:
    - Open `plugins/RonlabAnnouncer/config.yml`.
+   - Add target lobby worlds to `scoreboard.allowed-worlds`.
    - Edit announcement toggles or Discord webhook settings.
    - Save the file.
 
@@ -34,23 +35,23 @@ Follow these steps to deploy `rga-announcer`:
 ### 2.1 Event Bus Payload Architecture
 `rga-announcer` communicates as a self-contained module strictly over the `rga-api` event bus:
 - **`MinigameStartEvent`**: Dispatched by `rga-core` when a minigame match begins. `rga-announcer` listens for this payload to broadcast match start alerts (`[Spectate]`) and trigger Discord webhook notifications.
-- **`MinigameConcludeEvent`**: Dispatched by `rga-core` when a minigame concludes. `rga-announcer` listens for this payload to broadcast victory cards (`[View Stats]`), log statistics, and trigger Discord webhooks.
+- **`MinigameConcludeEvent`**: Dispatched by `rga-core` when a minigame concludes. `rga-announcer` listens for this payload to broadcast victory cards (`[View Stats]`), mutate in-memory career stats, log statistics, and trigger Discord webhooks.
 
-### 2.2 Scoreboard & Player Handling Rules
+### 2.2 Allowed-Worlds Pattern & Scoreboard Rules
 When creating or integrating sidebar scoreboards in CPMK minigames:
+- **Allowed-Worlds Pattern**: Scoreboard visibility is bound strictly to `PlayerChangedWorldEvent` and `PlayerJoinEvent`, completely eliminating teleport timing race conditions.
 - **Margin Number Suppression**: Use PaperMC's `objective.numberFormat(NumberFormat.blank())` across all sidebar scoreboards to suppress default red margin numbers.
-- **Post-Teleport Assignment**: Assign scoreboards (`player.setScoreboard(scoreboard)`) strictly during post-teleport spawn phases to avoid client chunk-loading hangs.
-- **Teardown & Cleanup**: On `MinigameConcludeEvent`, invoke `player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard())` and unregister temporary scoreboard objectives.
+- **Flicker-Free Periodic Ticker**: `ScoreboardTicker` updates sidebar lines every 20 ticks (1.0 second) without unregistering/re-registering Objective instances.
+- **Teardown & Cleanup**: On `MinigameConcludeEvent` or transferring to non-allowed worlds, invoke `player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard())`.
 
 ---
 
-## 3. Solo QA Developer Mode (`initialPlayerCount == 1`)
+## 3. Career Stats Caching (`CareerCacheManager`)
 
-Server administrators and QA testers can run minigame testing in single-player mode:
-
-- **Activation**: Triggers automatically whenever `initialPlayerCount == 1` at match start.
-- **Freeze Win Conditions**: Standard minigame victory and conclude conditions are frozen during Solo QA Mode.
-- **Continuous QA Testing**: Allows single developers to continuously test arena features, map resets, pedestal/spawn vectors, fall thresholds, time limits, and minigame mechanics without premature match termination.
+`rga-announcer` features a high-performance, non-blocking career stats engine:
+- **Async Hydration**: Hydrates player career stats (wins, total games played, favorite game) from `RGAStatsProvider` asynchronously on player join.
+- **Instant In-Memory Mutation**: Mutates player career stats instantly upon `MinigameConcludeEvent` for $O(1)$ reads without waiting for database writes.
+- **Memory Safety**: Evicts player stats on `PlayerQuitEvent` to prevent memory leaks.
 
 ---
 
@@ -80,9 +81,10 @@ When a minigame concludes, players receive a message with a gold **`[View Stats]
 ## 5. Configuration Reference (`config.yml`)
 
 ### Configuration Parameters
-- **`hub-world-name`**: The target Hub world name (e.g. `"world_hub"`) where the network sidebar scoreboard is mounted. Non-hub worlds completely unmount the sidebar.
+- **`hub-world-name`**: Default hub world identifier.
+- **`scoreboard.allowed-worlds`**: Lowercased list of worlds where the Hub sidebar displays.
 - **`scoreboard.title`**: MiniMessage formatted title header for the Hub sidebar.
-- **`scoreboard.lines`**: MiniMessage formatted list lines for the Hub sidebar supporting `%player_name%`, `%vault_group%`, `%rga_minigame%`, and `%rga_match_state%`.
+- **`scoreboard.lines`**: MiniMessage formatted list lines supporting `%player_name%`, `%vault_group%`, `%rga_minigame%`, `%rga_match_state%`, `%rga_stat_total_wins%`, `%rga_stat_games_played%`, `%rga_stat_favorite_game%`, and `%rga_active_lobbies%`.
 - **`notifications.first-join-broadcast`**: Public network chat broadcast template when a new player joins for the first time.
 - **`notifications.session-welcome`**: Private title, subtitle, and actionbar prompt sent on session first-join.
 - **`discord.enabled`**: Enables or disables Discord webhook match notifications (`true` or `false`).
@@ -90,42 +92,33 @@ When a minigame concludes, players receive a message with a gold **`[View Stats]
 - **`announcements.enable-hub-interactive`**: Enables rich interactive Adventure components with hover/click options for Hub players.
 - **`announcements.enable-smp-plaintext`**: Enables clean single-line text announcements for SMP/Creative world players.
 
-### Arena Schema Parameters (Companion Reference)
-- **`pedestal/spawn vectors`**: X, Y, Z coordinates defining spawn positions and winner pedestal locations.
-- **`time limits`**: Maximum duration in seconds before automatic match conclusion.
-- **`fall thresholds`**: Y-level boundary coordinates that trigger player void resets or elimination.
-
 ---
 
-## 6. Discord Webhook Setup
+## 6. PlaceholderAPI Reference
 
-Follow these steps to route minigame announcements to a Discord channel:
+`rga-announcer` provides non-blocking PlaceholderAPI placeholders:
 
-1. Open Discord channel settings.
-2. Select **Integrations** -> **Webhooks** -> **New Webhook**.
-3. Copy the Webhook URL.
-4. Open `plugins/RonlabAnnouncer/config.yml`.
-5. Set `discord.enabled` to `true`.
-6. Paste the URL into `discord.webhook-url`:
-   ```yaml
-   discord:
-     enabled: true
-     webhook-url: "https://discord.com/api/webhooks/1234567890/EXAMPLE_TOKEN"
-   ```
-7. Restart the server or reload the plugin.
+| Placeholder | Example Output | Description |
+| :--- | :--- | :--- |
+| `%rga_minigame%` | `Turf Wars` / `Hub` | Name of the player's active minigame or `Hub`. |
+| `%rga_arena%` | `turf_map_01` / `Hub` | Name of the active arena world or `Hub`. |
+| `%rga_player_count%` | `8` / `0` | Number of participants in the active match. |
+| `%rga_match_state%` | `IN_GAME` / `HUB` | Current match state of the player. |
+| `%rga_stat_total_wins%` | `42` | Total career minigame wins for the player. |
+| `%rga_stat_games_played%` | `85` | Total minigame matches played by the player. |
+| `%rga_stat_favorite_game%` | `Turf Wars` | Most played minigame for the player. |
+| `%rga_active_lobbies%` | `3` | Total active minigame match instances across the network. |
 
 ---
 
 ## 7. Troubleshooting & FAQ
 
+### Problem: Scoreboard stays visible in SMP or Minigame worlds.
+- **Cause**: Ensure the target world name is NOT listed in `scoreboard.allowed-worlds` in `config.yml`. `DisplayManager` unmounts the scoreboard in any world not listed in `allowed-worlds`.
+
 ### Problem: Announcements do not appear in chat.
 - **Cause 1**: You executed `/rga alerts` and opted out. Execute `/rga alerts` to turn alerts back ON.
 - **Cause 2**: You are participating in an active minigame session. Active players do not receive broadcast spam.
-- **Cause 3**: `announcements.enable-hub-interactive` or `enable-smp-plaintext` is set to `false` in `config.yml`.
-
-### Problem: Discord Webhook messages are not sending.
-- **Cause 1**: `discord.enabled` is set to `false`.
-- **Cause 2**: `discord.webhook-url` is empty or invalid.
 
 ---
 
@@ -142,13 +135,5 @@ Players can connect their Minecraft launcher client to **Simple Discord RPC** to
 - Open the Simple RPC configuration editor or edit `config.json`:
   ```json
   "Line1": "Playing %rga_minigame%",
-  "Line2": "Arena: %rga_arena% (%rga_player_count% players)"
+  "Line2": "Wins: %rga_stat_total_wins% | %rga_arena% (%rga_player_count% players)"
   ```
-
-### Step 3: Available Placeholders
-- `%rga_minigame%`: Shows `Turf Wars`, `Spleef`, or `Hub` when idle.
-- `%rga_arena%`: Shows current arena map name or `Hub`.
-- `%rga_player_count%`: Displays number of players in match.
-- `%rga_match_state%`: Displays `IN_GAME` or `HUB`.
-
-

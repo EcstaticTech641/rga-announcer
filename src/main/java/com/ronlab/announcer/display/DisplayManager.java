@@ -1,6 +1,9 @@
 package com.ronlab.announcer.display;
 
+import com.ronlab.announcer.cache.CareerCacheManager;
 import com.ronlab.announcer.config.ConfigManager;
+import com.ronlab.announcer.papi.PlayerSessionState;
+import com.ronlab.announcer.papi.SessionStateRegistry;
 import com.ronlab.rga.api.event.MinigameConcludeEvent;
 import com.ronlab.rga.api.event.MinigameStartEvent;
 import com.ronlab.rga.api.stats.RGAStatsProvider;
@@ -35,9 +38,8 @@ import java.util.UUID;
 import java.util.logging.Logger;
 
 /**
- * 2.0 Architectural Pivot: Allowed-Worlds Pattern
- * Decouples scoreboard mounting from teleport timing and binds it strictly to state-verification events (PlayerChangedWorldEvent).
- * Paper fires PlayerChangedWorldEvent ONLY AFTER the player entity is fully in the new world.
+ * Manages TabList presentation, Hub sidebar scoreboards, world transfer routing, and delayed post-teleport scoreboard unmounting.
+ * Enforces PaperMC's objective.numberFormat(NumberFormat.blank()) on sidebar objectives to suppress margin numbers.
  */
 @NullMarked
 public class DisplayManager implements Listener {
@@ -46,19 +48,27 @@ public class DisplayManager implements Listener {
     private final @Nullable ConfigManager configManager;
     private final Logger logger;
     private @Nullable RGAStatsProvider injectedStatsProvider;
+    private final @Nullable CareerCacheManager careerCacheManager;
+    private final @Nullable SessionStateRegistry stateRegistry;
 
     public DisplayManager(JavaPlugin plugin, Logger logger) {
-        this(plugin, null, null, logger);
+        this(plugin, null, null, null, null, logger);
     }
 
     public DisplayManager(JavaPlugin plugin, @Nullable ConfigManager configManager, Logger logger) {
-        this(plugin, configManager, null, logger);
+        this(plugin, configManager, null, null, null, logger);
     }
 
     public DisplayManager(JavaPlugin plugin, @Nullable ConfigManager configManager, @Nullable RGAStatsProvider statsProvider, Logger logger) {
+        this(plugin, configManager, statsProvider, null, null, logger);
+    }
+
+    public DisplayManager(JavaPlugin plugin, @Nullable ConfigManager configManager, @Nullable RGAStatsProvider statsProvider, @Nullable CareerCacheManager careerCacheManager, @Nullable SessionStateRegistry stateRegistry, Logger logger) {
         this.plugin = plugin;
         this.configManager = configManager;
         this.injectedStatsProvider = statsProvider;
+        this.careerCacheManager = careerCacheManager;
+        this.stateRegistry = stateRegistry;
         this.logger = logger;
     }
 
@@ -148,6 +158,24 @@ public class DisplayManager implements Listener {
     }
 
     /**
+     * Periodic flicker-free update method executed by ScoreboardTicker every 20 ticks (1.0 second).
+     * Modifies custom line names on the existing objective without unregistering or re-creating Objective instances.
+     */
+    public void tickHubScoreboard(Player player) {
+        if (player == null || !player.isOnline()) return;
+        if (!isHubWorld(player.getWorld())) return;
+
+        Scoreboard board = player.getScoreboard();
+        Objective objective = board.getObjective("rga_hub");
+        if (objective == null || objective.getDisplaySlot() != DisplaySlot.SIDEBAR) {
+            setupHubScoreboard(player);
+            return;
+        }
+
+        updateObjectiveLines(player, objective);
+    }
+
+    /**
      * Renders or updates the Hub sidebar scoreboard for a player.
      * Applies objective.numberFormat(NumberFormat.blank()) to eliminate legacy red numbers.
      */
@@ -176,6 +204,11 @@ public class DisplayManager implements Listener {
             logger.fine("[rga-announcer] Could not apply NumberFormat.blank(): " + t.getMessage());
         }
 
+        updateObjectiveLines(player, objective);
+        player.setScoreboard(board);
+    }
+
+    private void updateObjectiveLines(Player player, Objective objective) {
         List<String> rawLines = (configManager != null) ? configManager.getScoreboardLines() : List.of(
                 "<gray>----------------------</gray>",
                 "<white>Player:</white> <yellow>%player_name%</yellow>",
@@ -187,13 +220,24 @@ public class DisplayManager implements Listener {
                 "<yellow>play.ronlab.site</yellow>"
         );
 
+        UUID uuid = player.getUniqueId();
+        PlayerSessionState state = (stateRegistry != null) ? stateRegistry.getState(uuid) : PlayerSessionState.HUB_STATE;
+        int wins = (careerCacheManager != null) ? careerCacheManager.getWins(uuid) : 0;
+        int games = (careerCacheManager != null) ? careerCacheManager.getGamesPlayed(uuid) : 0;
+        String fav = (careerCacheManager != null) ? careerCacheManager.getFavoriteGame(uuid) : "None";
+        int activeLobbies = (stateRegistry != null) ? stateRegistry.getActiveSessionCount() : 0;
+
         List<Component> formattedLines = new ArrayList<>();
         for (String rawLine : rawLines) {
             String line = rawLine
                     .replace("%player_name%", player.getName())
                     .replace("%vault_group%", "Player")
-                    .replace("%rga_minigame%", "Hub")
-                    .replace("%rga_match_state%", "HUB");
+                    .replace("%rga_minigame%", state.minigameName())
+                    .replace("%rga_match_state%", state.matchState())
+                    .replace("%rga_stat_total_wins%", String.valueOf(wins))
+                    .replace("%rga_stat_games_played%", String.valueOf(games))
+                    .replace("%rga_stat_favorite_game%", fav)
+                    .replace("%rga_active_lobbies%", String.valueOf(activeLobbies));
             try {
                 formattedLines.add(MiniMessage.miniMessage().deserialize(line));
             } catch (Throwable t) {
@@ -207,8 +251,6 @@ public class DisplayManager implements Listener {
             objective.getScore(lineName).customName(formattedLines.get(i));
             objective.getScore(lineName).setScore(score);
         }
-
-        player.setScoreboard(board);
     }
 
     /**

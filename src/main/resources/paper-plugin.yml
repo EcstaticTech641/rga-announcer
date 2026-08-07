@@ -1,5 +1,5 @@
 name: RonlabAnnouncer
-version: '1.0.2'
+version: '1.0.3'
 main: com.ronlab.announcer.RonlabAnnouncer
 api-version: '26.2'
 description: Rich announcement companion plugin for Ronlab Game Assistant.

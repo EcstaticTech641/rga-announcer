@@ -72,6 +72,16 @@ public class SessionStateRegistry {
         return playerStates.getOrDefault(uuid, PlayerSessionState.HUB_STATE);
     }
 
+    /**
+     * Returns the count of distinct active session instances currently running across the network.
+     */
+    public int getActiveSessionCount() {
+        return (int) playerStates.values().stream()
+                .map(PlayerSessionState::arenaName)
+                .distinct()
+                .count();
+    }
+
     public void clearAll() {
         playerStates.clear();
     }

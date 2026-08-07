@@ -1,11 +1,11 @@
 # rga-announcer
 
-**Version**: `1.0.2`  
+**Version**: `1.0.3`  
 **Specification Standard**: ASD-STE100 (Simplified Technical English)  
 **Target Environment**: Java 25 | PaperMC 26.2  
 **Architecture Standard**: Micro-Companion Architecture (CPMK)
 
-`rga-announcer` is a companion plugin for **Ronlab Game Assistant (RGA)**. It formats chat announcements, displays hover tooltip cards, sends Discord Webhooks, and manages player alert preferences on PaperMC servers.
+`rga-announcer` is a companion plugin for **Ronlab Game Assistant (RGA)**. It formats chat announcements, displays hover tooltip cards, sends Discord Webhooks, manages player alert preferences, and provides non-blocking career stats caching & dynamic scoreboards on PaperMC servers.
 
 ---
 
@@ -14,7 +14,9 @@
 The plugin operates as a self-contained CPMK companion module that performs the following tasks:
 - **Event Bus Listening**: Listens strictly to CPMK event payloads (`MinigameStartEvent` and `MinigameConcludeEvent`) via `rga-api` without coupling to `rga-core` internals.
 - **Interactive Component Formatting**: Formats interactive chat broadcasts with hover cards and clickable action buttons (`[Spectate]`, `[View Stats]`).
-- **Contextual World Routing**: Routes rich interactive Adventure components to Hub players and clean single-line plain text to SMP/Creative players.
+- **Contextual World Routing & Allowed-Worlds Scoreboards**: Mounts Hub sidebars exclusively in whitelisted `allowed-worlds` evaluated deterministically on PaperMC `PlayerChangedWorldEvent`.
+- **Flicker-Free Scoreboard Ticker**: Updates sidebar lines every 20 ticks (1.0 second) without unregistering/re-registering Objective instances.
+- **Non-Blocking Career Stats Cache (`CareerCacheManager`)**: Hydrates wins, games played, and favorite minigames asynchronously on join and mutates in-memory instantly on match conclusion for $O(1)$ reads.
 - **Participant Filtering**: Filters online players so active match participants are not spammed with broadcasts during matches.
 - **Discord Webhook Bridge**: Sends non-blocking Discord Webhook embed notifications on match start and conclusion.
 - **Alert Preference Storage**: Manages player opt-out settings persisted in `alerts.yml`.
@@ -25,13 +27,14 @@ The plugin operates as a self-contained CPMK companion module that performs the 
 ## 2. CPMK Architectural Pillars & Integration Specs
 
 ### 2.1 Core Gameplay & Companion-Type Agnostic Design
-- **100% Mechanics Retention**: `rga-announcer` preserves all native announcement, opt-out, and match tracking features.
+- **100% Mechanics Retention**: `rga-announcer` preserves all native announcement, opt-out, career stats, and match tracking features.
 - **Agnostic Event Bus Integration**: Operates independently of `rga-core` internal classes, communicating exclusively through `rga-api` events (`MinigameStartEvent` and `MinigameConcludeEvent`).
 
-### 2.2 Baseline Structure & Scoreboard Provisioning Rules
+### 2.2 Allowed-Worlds Pattern & Scoreboard Provisioning Rules
+- **Allowed-Worlds Pattern**: Scoreboard visibility is bound strictly to `PlayerChangedWorldEvent` and `PlayerJoinEvent`, completely eliminating teleport timing race conditions.
 - **Margin Number Suppression**: Sidebar scoreboards across all CPMK minigames apply PaperMC's `objective.numberFormat(NumberFormat.blank())` on sidebar lines to eliminate default red numbers.
-- **Post-Teleport Assignment**: Scoreboard assignment (`player.setScoreboard(...)`) is executed strictly during post-teleport spawn phases to avoid client chunk-loading hangs.
-- **Teardown & Cleanup**: On `MinigameConcludeEvent`, player scoreboards are reset (`player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard())`) and temporary objectives are unregistered.
+- **Flicker-Free Periodic Refresh**: Line text changes are applied directly to objective score names without unregistering objective slots.
+- **Teardown & Cleanup**: On `MinigameConcludeEvent` or transferring to non-allowed worlds, player scoreboards are reset (`player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard())`).
 
 ### 2.3 Solo QA Developer Mode (`initialPlayerCount == 1`)
 - When a minigame match starts with a single player (`initialPlayerCount == 1`), **Solo QA Developer Mode** is activated automatically.
@@ -51,13 +54,13 @@ The plugin operates as a self-contained CPMK companion module that performs the 
 
 Follow these steps to install and configure `rga-announcer`:
 
-1. **Download Plugin**: Build or download `rga-announcer-1.0.2.jar`.
-2. **Copy Jar File**: Place `rga-announcer-1.0.2.jar` inside your server `plugins/` directory.
+1. **Download Plugin**: Build or download `rga-announcer-1.0.3.jar`.
+2. **Copy Jar File**: Place `rga-announcer-1.0.3.jar` inside your server `plugins/` directory.
 3. **Start Server**: Start the server to generate default configuration files (`config.yml` and `alerts.yml`).
-4. **Configure Discord Webhook** *(Optional)*:
+4. **Configure Allowed Worlds & Discord Webhook** *(Optional)*:
    - Open `plugins/RonlabAnnouncer/config.yml`.
-   - Set `discord.enabled` to `true`.
-   - Insert your Discord Webhook URL into `discord.webhook-url`.
+   - Add target lobby world names to `scoreboard.allowed-worlds`.
+   - Set `discord.enabled` to `true` and insert your Webhook URL into `discord.webhook-url`.
 5. **Verify Installation**: Execute `/rga alerts` in-game to verify command responsiveness.
 
 ---
@@ -87,19 +90,24 @@ Follow these steps to install and configure `rga-announcer`:
 # RonlabAnnouncer Configuration Schema (PaperMC 26.2 / CPMK Standard)
 # ==============================================================================
 
-# Hub World Identifier - The ONLY world where the default sidebar displays
+# Hub World Identifier - Default hub world name
 hub-world-name: "world_hub"
 
 # Dynamic Scoreboard Text (MiniMessage / Adventure Supported)
 scoreboard:
   title: "<gradient:#FF5555:#FFAA00><bold>RONLAB NETWORK</bold></gradient>"
+  allowed-worlds:
+    - "world_hub"
+    - "hub"
+    - "lobby"
   lines:
     - "<gray>----------------------</gray>"
     - "<white>Player:</white> <yellow>%player_name%</yellow>"
     - "<white>Rank:</white> <green>%vault_group%</green>"
     - ""
-    - "<white>Minigame:</white> <gold>%rga_minigame%</gold>"
-    - "<white>Status:</white> <aqua>%rga_match_state%</aqua>"
+    - "<white>Wins:</white> <gold>%rga_stat_total_wins%</gold>"
+    - "<white>Played:</white> <aqua>%rga_stat_games_played%</aqua>"
+    - "<white>Favorite:</white> <green>%rga_stat_favorite_game%</green>"
     - "<gray>----------------------</gray>"
     - "<yellow>play.ronlab.site</yellow>"
 
@@ -119,26 +127,20 @@ discord:
 
 ### Parameter Reference
 
-- `hub-world-name` (`string`): The target Hub world name where the network sidebar scoreboard is mounted. Non-hub worlds completely unmount the sidebar. Default is `"world_hub"`.
+- `hub-world-name` (`string`): The default Hub world name.
+- `scoreboard.allowed-worlds` (`list`): Lowercased list of worlds where the Hub sidebar displays. All other worlds unmount the sidebar.
 - `scoreboard.title` (`string`): MiniMessage formatted title for the Hub sidebar.
-- `scoreboard.lines` (`list`): MiniMessage lines for the Hub sidebar supporting `%player_name%`, `%vault_group%`, `%rga_minigame%`, and `%rga_match_state%`.
+- `scoreboard.lines` (`list`): MiniMessage lines supporting `%player_name%`, `%vault_group%`, `%rga_minigame%`, `%rga_match_state%`, `%rga_stat_total_wins%`, `%rga_stat_games_played%`, `%rga_stat_favorite_game%`, and `%rga_active_lobbies%`.
 - `notifications.first-join-broadcast` (`string`): Public network chat broadcast template when a new player joins for the first time.
 - `notifications.session-welcome` (`object`): Private title, subtitle, and actionbar prompt sent on session first-join.
 - `discord.enabled` (`boolean`): Set to `true` to send Discord Webhook messages. Default is `false`.
 - `discord.webhook-url` (`string`): The HTTP URL of your Discord Webhook.
-- `announcements.enable-hub-interactive` (`boolean`): Set to `true` to send interactive Adventure components to Hub players. Default is `true`.
-- `announcements.enable-smp-plaintext` (`boolean`): Set to `true` to send single-line plain text messages to SMP/Creative players. Default is `true`.
-
-### CPMK Companion Schema Parameters (Arena Reference)
-- `pedestal/spawn vectors`: Coordinate vectors defining player spawn locations and winner pedestals.
-- `time limits`: Duration limit in seconds for match sessions before automatic conclusion.
-- `fall thresholds`: Y-level boundary thresholds triggering void reset or elimination.
 
 ---
 
 ## 7. PlaceholderAPI & Simple Discord RPC Integration
 
-`rga-announcer` provides an optional soft dependency integration with **PlaceholderAPI (PAPI)** to expose dynamic minigame session placeholders for client mods such as **Simple Discord RPC**.
+`rga-announcer` provides an optional soft dependency integration with **PlaceholderAPI (PAPI)** to expose dynamic minigame session and career stats placeholders.
 
 ### Exposed Placeholders
 
@@ -146,21 +148,12 @@ discord:
 | :--- | :--- | :--- |
 | `%rga_minigame%` | `Turf Wars` / `Hub` | Name of the player's active minigame or `Hub`. |
 | `%rga_arena%` | `turf_map_01` / `Hub` | Name of the active arena world or `Hub`. |
-| `%rga_player_count%` | `8` / `0` | Number of participants in the match. |
+| `%rga_player_count%` | `8` / `0` | Number of participants in the active match. |
 | `%rga_match_state%` | `IN_GAME` / `HUB` | Current match state of the player. |
-
-### Simple Discord RPC Client Setup
-
-Players using **Simple Discord RPC** on their Minecraft client can configure Rich Presence using these placeholders:
-
-1. Install **PlaceholderAPI** on the server.
-2. Install **Simple Discord RPC** on the client launcher (Modrinth / CurseForge).
-3. In Simple RPC configuration, set lines to:
-   ```json
-   "Line1": "Playing %rga_minigame%",
-   "Line2": "Arena: %rga_arena% (%rga_player_count% players)"
-   ```
-4. Discord Rich Presence automatically displays live minigame status in $O(1)$ off-thread execution time.
+| `%rga_stat_total_wins%` | `42` | Total career minigame wins for the player. |
+| `%rga_stat_games_played%` | `85` | Total minigame matches played by the player. |
+| `%rga_stat_favorite_game%` | `Turf Wars` | Most played minigame for the player. |
+| `%rga_active_lobbies%` | `3` | Total active minigame match instances across the network. |
 
 ---
 
@@ -179,12 +172,10 @@ mvn clean package
 ```
 
 The compiled output file is created at:
-`target/rga-announcer-1.0.2.jar`
+`target/rga-announcer-1.0.3.jar`
 
 ---
 
 ## 9. License
 
 This project is licensed under the Apache License 2.0. See the [LICENSE](LICENSE) file for details.
-
-

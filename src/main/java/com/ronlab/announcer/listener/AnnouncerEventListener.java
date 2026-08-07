@@ -1,11 +1,13 @@
 package com.ronlab.announcer.listener;
 
+import com.ronlab.announcer.cache.CareerCacheManager;
 import com.ronlab.announcer.config.ConfigManager;
 import com.ronlab.announcer.discord.DiscordWebhookBridge;
 import com.ronlab.announcer.display.DisplayManager;
 import com.ronlab.announcer.formatter.AnnouncementFormatter;
 import com.ronlab.announcer.manager.AlertsManager;
 import com.ronlab.announcer.manager.NotificationManager;
+import com.ronlab.announcer.papi.SessionStateRegistry;
 import com.ronlab.announcer.stats.SessionStatsManager;
 import com.ronlab.rga.api.event.MinigameConcludeEvent;
 import com.ronlab.rga.api.event.MinigameStartEvent;
@@ -25,10 +27,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Logger;
 
-import com.ronlab.announcer.papi.SessionStateRegistry;
-
 /**
- * Event listener that processes RGA minigame lifecycle events and broadcasts contextual announcements.
+ * Event listener processing RGA minigame lifecycle events, career stats mutations, and broadcasting contextual announcements.
  */
 @NullMarked
 public class AnnouncerEventListener implements Listener {
@@ -40,25 +40,30 @@ public class AnnouncerEventListener implements Listener {
     private final @Nullable DisplayManager displayManager;
     private final @Nullable NotificationManager notificationManager;
     private final @Nullable SessionStateRegistry stateRegistry;
+    private final @Nullable CareerCacheManager careerCacheManager;
     private final Logger logger;
 
     public AnnouncerEventListener(AlertsManager alertsManager, SessionStatsManager statsManager, Logger logger) {
-        this(alertsManager, statsManager, null, null, null, null, null, logger);
+        this(alertsManager, statsManager, null, null, null, null, null, null, logger);
     }
 
     public AnnouncerEventListener(AlertsManager alertsManager, SessionStatsManager statsManager, @Nullable ConfigManager configManager, Logger logger) {
-        this(alertsManager, statsManager, configManager, null, null, null, null, logger);
+        this(alertsManager, statsManager, configManager, null, null, null, null, null, logger);
     }
 
     public AnnouncerEventListener(AlertsManager alertsManager, SessionStatsManager statsManager, @Nullable ConfigManager configManager, @Nullable DiscordWebhookBridge discordBridge, Logger logger) {
-        this(alertsManager, statsManager, configManager, discordBridge, null, null, null, logger);
+        this(alertsManager, statsManager, configManager, discordBridge, null, null, null, null, logger);
     }
 
     public AnnouncerEventListener(AlertsManager alertsManager, SessionStatsManager statsManager, @Nullable ConfigManager configManager, @Nullable DiscordWebhookBridge discordBridge, @Nullable DisplayManager displayManager, @Nullable NotificationManager notificationManager, Logger logger) {
-        this(alertsManager, statsManager, configManager, discordBridge, displayManager, notificationManager, null, logger);
+        this(alertsManager, statsManager, configManager, discordBridge, displayManager, notificationManager, null, null, logger);
     }
 
     public AnnouncerEventListener(AlertsManager alertsManager, SessionStatsManager statsManager, @Nullable ConfigManager configManager, @Nullable DiscordWebhookBridge discordBridge, @Nullable DisplayManager displayManager, @Nullable NotificationManager notificationManager, @Nullable SessionStateRegistry stateRegistry, Logger logger) {
+        this(alertsManager, statsManager, configManager, discordBridge, displayManager, notificationManager, stateRegistry, null, logger);
+    }
+
+    public AnnouncerEventListener(AlertsManager alertsManager, SessionStatsManager statsManager, @Nullable ConfigManager configManager, @Nullable DiscordWebhookBridge discordBridge, @Nullable DisplayManager displayManager, @Nullable NotificationManager notificationManager, @Nullable SessionStateRegistry stateRegistry, @Nullable CareerCacheManager careerCacheManager, Logger logger) {
         this.alertsManager = alertsManager;
         this.statsManager = statsManager;
         this.configManager = configManager;
@@ -66,11 +71,9 @@ public class AnnouncerEventListener implements Listener {
         this.displayManager = displayManager;
         this.notificationManager = notificationManager;
         this.stateRegistry = stateRegistry;
+        this.careerCacheManager = careerCacheManager;
         this.logger = logger;
     }
-
-
-
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onMinigameStart(MinigameStartEvent event) {
@@ -99,8 +102,6 @@ public class AnnouncerEventListener implements Listener {
                 discordBridge.sendMatchStartEmbed(event);
             }
 
-
-
             List<UUID> matchPlayers = (event.getPlayerUuids() != null) ? event.getPlayerUuids() : List.of();
 
             for (Player player : Bukkit.getOnlinePlayers()) {
@@ -126,7 +127,6 @@ public class AnnouncerEventListener implements Listener {
                         player.sendMessage(plainTextBroadcast);
                     }
                 }
-
             }
         } catch (Throwable t) {
             logger.warning("[rga-announcer] Handled exception in onMinigameStart: " + t.getMessage());
@@ -155,6 +155,18 @@ public class AnnouncerEventListener implements Listener {
             List<UUID> matchPlayers = (event.getPlayerUuids() != null) ? event.getPlayerUuids() : List.of();
             String winnerName = AnnouncementFormatter.getWinnerName(scores, matchPlayers);
 
+            // Task 1.1: Mutate in-memory career stats instantly for O(1) reads
+            if (careerCacheManager != null) {
+                String gameId = (event.getMinigameId() != null && !event.getMinigameId().isBlank()) ? event.getMinigameId() : "Turf Wars";
+                UUID winnerUuid = getWinnerUuid(scores);
+                for (UUID playerUuid : matchPlayers) {
+                    if (playerUuid != null) {
+                        boolean isWin = (winnerUuid != null && winnerUuid.equals(playerUuid));
+                        careerCacheManager.increment(playerUuid, isWin, gameId);
+                    }
+                }
+            }
+
             // Record match stats for interactive [View Stats] query
             SessionStatsManager.MatchStatsRecord matchRecord = new SessionStatsManager.MatchStatsRecord(
                     (event.getMinigameId() != null) ? event.getMinigameId() : "rga:minigame",
@@ -175,8 +187,6 @@ public class AnnouncerEventListener implements Listener {
             if (discordBridge != null) {
                 discordBridge.sendMatchConcludeEmbed(event, durationSeconds);
             }
-
-
 
             for (Player player : Bukkit.getOnlinePlayers()) {
                 if (player == null) continue;
@@ -201,53 +211,55 @@ public class AnnouncerEventListener implements Listener {
                         player.sendMessage(plainTextBroadcast);
                     }
                 }
-
             }
         } catch (Throwable t) {
             logger.warning("[rga-announcer] Handled exception in onMinigameConclude: " + t.getMessage());
         }
     }
 
+    private @Nullable UUID getWinnerUuid(Map<UUID, Number> scores) {
+        if (scores == null || scores.isEmpty()) return null;
+        UUID topPlayer = null;
+        double maxScore = -Double.MAX_VALUE;
+        for (Map.Entry<UUID, Number> entry : scores.entrySet()) {
+            if (entry.getKey() != null && entry.getValue() != null) {
+                double val = entry.getValue().doubleValue();
+                if (val > maxScore) {
+                    maxScore = val;
+                    topPlayer = entry.getKey();
+                }
+            }
+        }
+        return topPlayer;
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onGameRequestConclude(RGAGameRequestConcludeEvent event) {
         try {
             if (event == null) return;
-            // Diagnostic logging for programmatic conclusion requests
             logger.info("[rga-announcer] Minigame conclude requested for " + event.getWorldName() + " (Reason: " + event.getReason() + ")");
         } catch (Throwable t) {
             logger.warning("[rga-announcer] Handled exception in onGameRequestConclude: " + t.getMessage());
         }
     }
 
-    /**
-     * Determines if a player is an active participant in the match or currently located in the match world.
-     */
     public boolean isParticipantOrInMatchWorld(Player player, @Nullable String matchWorldName, List<UUID> matchPlayers) {
         if (player == null) return false;
-
-        // Check if player UUID is in match participants
         if (matchPlayers != null && matchPlayers.contains(player.getUniqueId())) {
             return true;
         }
-
-        // Check if player's current world is the match arena world
         if (matchWorldName != null && player.getWorld() != null) {
             return player.getWorld().getName().equalsIgnoreCase(matchWorldName);
         }
-
         return false;
     }
 
-    /**
-     * Determines if a world is considered a Hub world where full interactive broadcasts are displayed.
-     */
     public boolean isHubWorld(@Nullable World world) {
         if (world == null) return true;
         String name = world.getName().toLowerCase();
         if (name.equals("world") || name.equals("hub") || name.contains("hub") || name.endsWith("_hub")) {
             return true;
         }
-        // Fallback: check if world is the main server world (first world registered in Bukkit)
         if (!Bukkit.getWorlds().isEmpty() && world.equals(Bukkit.getWorlds().get(0))) {
             return true;
         }

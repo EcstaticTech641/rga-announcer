@@ -1,5 +1,6 @@
 package com.ronlab.announcer.listener;
 
+import com.ronlab.announcer.cache.CareerCacheManager;
 import com.ronlab.announcer.display.DisplayManager;
 import com.ronlab.announcer.manager.NotificationManager;
 import com.ronlab.rga.api.stats.RGAStatsProvider;
@@ -9,6 +10,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -19,9 +21,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
 /**
- * Event listener that captures PlayerJoinEvent to trigger session welcome titles,
- * async first-ever join public chat announcements with immediate database profile seeding,
- * and TabList/Sidebar setup.
+ * Event listener capturing PlayerJoinEvent to trigger session welcome titles,
+ * async career stats hydration, first-ever join announcements, and PlayerQuitEvent to evict cache records.
  */
 @NullMarked
 public class SessionJoinListener implements Listener {
@@ -30,22 +31,24 @@ public class SessionJoinListener implements Listener {
     private final NotificationManager notificationManager;
     private final @Nullable DisplayManager displayManager;
     private final @Nullable RGAStatsProvider statsProvider;
+    private final @Nullable CareerCacheManager careerCacheManager;
     private final @Nullable Logger logger;
     private final Set<UUID> sessionPlayers = ConcurrentHashMap.newKeySet();
 
     public SessionJoinListener(NotificationManager notificationManager, DisplayManager displayManager, Logger logger) {
-        this(null, notificationManager, displayManager, null, logger);
+        this(null, notificationManager, displayManager, null, null, logger);
     }
 
     public SessionJoinListener(Plugin plugin, NotificationManager notificationManager, RGAStatsProvider statsProvider) {
-        this(plugin, notificationManager, null, statsProvider, null);
+        this(plugin, notificationManager, null, statsProvider, null, null);
     }
 
-    public SessionJoinListener(@Nullable Plugin plugin, NotificationManager notificationManager, @Nullable DisplayManager displayManager, @Nullable RGAStatsProvider statsProvider, @Nullable Logger logger) {
+    public SessionJoinListener(@Nullable Plugin plugin, NotificationManager notificationManager, @Nullable DisplayManager displayManager, @Nullable RGAStatsProvider statsProvider, @Nullable CareerCacheManager careerCacheManager, @Nullable Logger logger) {
         this.plugin = plugin;
         this.notificationManager = notificationManager;
         this.displayManager = displayManager;
         this.statsProvider = statsProvider;
+        this.careerCacheManager = careerCacheManager;
         this.logger = logger;
     }
 
@@ -55,6 +58,11 @@ public class SessionJoinListener implements Listener {
             if (event == null || event.getPlayer() == null) return;
             Player player = event.getPlayer();
             UUID uuid = player.getUniqueId();
+
+            // Task 1.1: Hydrate career stats in memory asynchronously
+            if (careerCacheManager != null) {
+                careerCacheManager.hydrate(uuid);
+            }
 
             // 1. Uptime Session Welcome (Private Title/Actionbar)
             if (sessionPlayers.add(uuid)) {
@@ -93,6 +101,16 @@ public class SessionJoinListener implements Listener {
             if (logger != null) {
                 logger.warning("[rga-announcer] Exception in SessionJoinListener.onPlayerJoin: " + t.getMessage());
             }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        if (event == null || event.getPlayer() == null) return;
+        UUID uuid = event.getPlayer().getUniqueId();
+        sessionPlayers.remove(uuid);
+        if (careerCacheManager != null) {
+            careerCacheManager.evict(uuid);
         }
     }
 }
