@@ -3,11 +3,17 @@ package com.ronlab.announcer;
 import com.ronlab.announcer.command.RgaAlertsCommand;
 import com.ronlab.announcer.config.ConfigManager;
 import com.ronlab.announcer.discord.DiscordWebhookBridge;
+import com.ronlab.announcer.display.DisplayManager;
 import com.ronlab.announcer.listener.AnnouncerEventListener;
+import com.ronlab.announcer.listener.SessionJoinListener;
 import com.ronlab.announcer.manager.AlertsManager;
+import com.ronlab.announcer.manager.NotificationManager;
+import com.ronlab.announcer.papi.RGAPlaceholderExpansion;
+import com.ronlab.announcer.papi.SessionStateRegistry;
 import com.ronlab.announcer.stats.SessionStatsManager;
 import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -25,6 +31,10 @@ public class RonlabAnnouncer extends JavaPlugin {
     private @Nullable AlertsManager alertsManager;
     private @Nullable SessionStatsManager statsManager;
     private @Nullable DiscordWebhookBridge discordBridge;
+    private @Nullable DisplayManager displayManager;
+    private @Nullable NotificationManager notificationManager;
+    private @Nullable SessionStateRegistry stateRegistry;
+    private @Nullable RGAPlaceholderExpansion placeholderExpansion;
     private @Nullable File alertsFile;
 
     @Override
@@ -51,11 +61,35 @@ public class RonlabAnnouncer extends JavaPlugin {
 
             statsManager = new SessionStatsManager();
 
-            // Register event listener
+            // Initialize DisplayManager, NotificationManager & SessionStateRegistry
+            displayManager = new DisplayManager(this, getLogger());
+            notificationManager = new NotificationManager(this, alertsManager, statsManager, configManager, discordBridge, getLogger());
+            stateRegistry = new SessionStateRegistry();
+
+            // Register minigame event listener
             getServer().getPluginManager().registerEvents(
-                    new AnnouncerEventListener(alertsManager, statsManager, configManager, discordBridge, getLogger()),
+                    new AnnouncerEventListener(alertsManager, statsManager, configManager, discordBridge, displayManager, notificationManager, stateRegistry, getLogger()),
                     this
             );
+
+            // Register session join listener
+            getServer().getPluginManager().registerEvents(
+                    new SessionJoinListener(notificationManager, displayManager, getLogger()),
+                    this
+            );
+
+            // Soft dependency check for PlaceholderAPI
+            if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+                try {
+                    placeholderExpansion = new RGAPlaceholderExpansion(stateRegistry);
+                    placeholderExpansion.register();
+                    getLogger().info("[rga-announcer] PlaceholderAPI detected! Registered %rga_minigame%, %rga_arena%, %rga_player_count%, %rga_match_state%.");
+                } catch (Throwable t) {
+                    getLogger().warning("[rga-announcer] Failed to register PlaceholderAPI expansion: " + t.getMessage());
+                }
+            } else {
+                getLogger().info("[rga-announcer] PlaceholderAPI soft dependency not detected; expansion skipped. Internal session tracking remains active.");
+            }
 
             // Register BasicCommand via Paper LifecycleManager
             final AlertsManager finalAlertsManager = alertsManager;
@@ -86,6 +120,19 @@ public class RonlabAnnouncer extends JavaPlugin {
             if (statsManager != null) {
                 statsManager.clearAll();
             }
+            if (notificationManager != null) {
+                notificationManager.clearSessionData();
+            }
+            if (stateRegistry != null) {
+                stateRegistry.clearAll();
+            }
+            if (placeholderExpansion != null) {
+                try {
+                    placeholderExpansion.unregister();
+                } catch (Throwable t) {
+                    // Ignore unregister errors
+                }
+            }
             if (discordBridge != null) {
                 discordBridge.shutdown();
             }
@@ -109,5 +156,17 @@ public class RonlabAnnouncer extends JavaPlugin {
 
     public @Nullable DiscordWebhookBridge getDiscordBridge() {
         return discordBridge;
+    }
+
+    public @Nullable DisplayManager getDisplayManager() {
+        return displayManager;
+    }
+
+    public @Nullable NotificationManager getNotificationManager() {
+        return notificationManager;
+    }
+
+    public @Nullable SessionStateRegistry getStateRegistry() {
+        return stateRegistry;
     }
 }

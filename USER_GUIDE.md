@@ -1,6 +1,6 @@
 # rga-announcer User & Administrator Guide
 
-**Version**: `1.0.0-SNAPSHOT`  
+**Version**: `1.0.1`  
 **Specification Standard**: ASD-STE100 (Simplified Technical English)  
 **Target Environment**: Java 25 | PaperMC 26.2  
 **Architecture Standard**: Micro-Companion Architecture (CPMK)
@@ -19,7 +19,7 @@ Follow these steps to deploy `rga-announcer`:
    - Ensure `RonlabGameAssistant` (`rga-core`) is installed in the `plugins/` directory.
 
 2. **Install Plugin**:
-   - Copy `rga-announcer-1.0.0-SNAPSHOT.jar` to `plugins/`.
+   - Copy `rga-announcer-1.0.1.jar` to `plugins/`.
    - Start the server.
 
 3. **Configure Settings**:
@@ -121,4 +121,29 @@ Follow these steps to route minigame announcements to a Discord channel:
 ### Problem: Discord Webhook messages are not sending.
 - **Cause 1**: `discord.enabled` is set to `false`.
 - **Cause 2**: `discord.webhook-url` is empty or invalid.
+
+---
+
+## 8. Simple Discord RPC Client Setup Guide
+
+Players can connect their Minecraft launcher client to **Simple Discord RPC** to display live minigame activity on their Discord Rich Presence.
+
+### Step 1: Install Server Dependencies
+- Ensure **PlaceholderAPI (PAPI)** is installed on the server plugins directory.
+- `rga-announcer` automatically registers the `%rga%` expansion on server startup.
+
+### Step 2: Configure Client Mod
+- Install **Simple Discord RPC** on your client (CurseForge / Modrinth / Prism Launcher).
+- Open the Simple RPC configuration editor or edit `config.json`:
+  ```json
+  "Line1": "Playing %rga_minigame%",
+  "Line2": "Arena: %rga_arena% (%rga_player_count% players)"
+  ```
+
+### Step 3: Available Placeholders
+- `%rga_minigame%`: Shows `Turf Wars`, `Spleef`, or `Hub` when idle.
+- `%rga_arena%`: Shows current arena map name or `Hub`.
+- `%rga_player_count%`: Displays number of players in match.
+- `%rga_match_state%`: Displays `IN_GAME` or `HUB`.
+
 

@@ -2,8 +2,10 @@ package com.ronlab.announcer.listener;
 
 import com.ronlab.announcer.config.ConfigManager;
 import com.ronlab.announcer.discord.DiscordWebhookBridge;
+import com.ronlab.announcer.display.DisplayManager;
 import com.ronlab.announcer.formatter.AnnouncementFormatter;
 import com.ronlab.announcer.manager.AlertsManager;
+import com.ronlab.announcer.manager.NotificationManager;
 import com.ronlab.announcer.stats.SessionStatsManager;
 import com.ronlab.rga.api.event.MinigameConcludeEvent;
 import com.ronlab.rga.api.event.MinigameStartEvent;
@@ -23,6 +25,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Logger;
 
+import com.ronlab.announcer.papi.SessionStateRegistry;
+
 /**
  * Event listener that processes RGA minigame lifecycle events and broadcasts contextual announcements.
  */
@@ -33,23 +37,38 @@ public class AnnouncerEventListener implements Listener {
     private final SessionStatsManager statsManager;
     private final @Nullable ConfigManager configManager;
     private final @Nullable DiscordWebhookBridge discordBridge;
+    private final @Nullable DisplayManager displayManager;
+    private final @Nullable NotificationManager notificationManager;
+    private final @Nullable SessionStateRegistry stateRegistry;
     private final Logger logger;
 
     public AnnouncerEventListener(AlertsManager alertsManager, SessionStatsManager statsManager, Logger logger) {
-        this(alertsManager, statsManager, null, null, logger);
+        this(alertsManager, statsManager, null, null, null, null, null, logger);
     }
 
     public AnnouncerEventListener(AlertsManager alertsManager, SessionStatsManager statsManager, @Nullable ConfigManager configManager, Logger logger) {
-        this(alertsManager, statsManager, configManager, null, logger);
+        this(alertsManager, statsManager, configManager, null, null, null, null, logger);
     }
 
     public AnnouncerEventListener(AlertsManager alertsManager, SessionStatsManager statsManager, @Nullable ConfigManager configManager, @Nullable DiscordWebhookBridge discordBridge, Logger logger) {
+        this(alertsManager, statsManager, configManager, discordBridge, null, null, null, logger);
+    }
+
+    public AnnouncerEventListener(AlertsManager alertsManager, SessionStatsManager statsManager, @Nullable ConfigManager configManager, @Nullable DiscordWebhookBridge discordBridge, @Nullable DisplayManager displayManager, @Nullable NotificationManager notificationManager, Logger logger) {
+        this(alertsManager, statsManager, configManager, discordBridge, displayManager, notificationManager, null, logger);
+    }
+
+    public AnnouncerEventListener(AlertsManager alertsManager, SessionStatsManager statsManager, @Nullable ConfigManager configManager, @Nullable DiscordWebhookBridge discordBridge, @Nullable DisplayManager displayManager, @Nullable NotificationManager notificationManager, @Nullable SessionStateRegistry stateRegistry, Logger logger) {
         this.alertsManager = alertsManager;
         this.statsManager = statsManager;
         this.configManager = configManager;
         this.discordBridge = discordBridge;
+        this.displayManager = displayManager;
+        this.notificationManager = notificationManager;
+        this.stateRegistry = stateRegistry;
         this.logger = logger;
     }
+
 
 
 
@@ -59,6 +78,13 @@ public class AnnouncerEventListener implements Listener {
             if (event == null) {
                 logger.warning("[rga-announcer] Received null MinigameStartEvent");
                 return;
+            }
+
+            if (displayManager != null) {
+                displayManager.handleMinigameStart(event);
+            }
+            if (stateRegistry != null) {
+                stateRegistry.recordMinigameStart(event);
             }
 
             String worldName = event.getWorldName();
@@ -113,6 +139,13 @@ public class AnnouncerEventListener implements Listener {
             if (event == null) {
                 logger.warning("[rga-announcer] Received null MinigameConcludeEvent");
                 return;
+            }
+
+            if (displayManager != null) {
+                displayManager.handleMinigameConclude(event);
+            }
+            if (stateRegistry != null) {
+                stateRegistry.recordMinigameConclude(event);
             }
 
             String worldName = (event.getWorldName() != null) ? event.getWorldName() : "Arena";

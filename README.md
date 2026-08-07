@@ -1,6 +1,6 @@
 # rga-announcer
 
-**Version**: `1.0.0-SNAPSHOT`  
+**Version**: `1.0.1`  
 **Specification Standard**: ASD-STE100 (Simplified Technical English)  
 **Target Environment**: Java 25 | PaperMC 26.2  
 **Architecture Standard**: Micro-Companion Architecture (CPMK)
@@ -43,7 +43,7 @@ The plugin operates as a self-contained CPMK companion module that performs the 
 
 - **Minecraft Server**: PaperMC 26.2 or newer (`api-version: '26.2'`)
 - **Java Version**: Java 25 or newer
-- **Core Dependency**: `RonlabGameAssistant` (`com.ronlab:rga-api:1.13.0-SNAPSHOT`) configured under `dependencies.server.RonlabGameAssistant` (`required: true`, `join-classpath: true`)
+- **Core Dependency**: `RonlabGameAssistant` (`com.ronlab:rga-api:1.13.0`) configured under `dependencies.server.RonlabGameAssistant` (`required: true`, `join-classpath: true`)
 
 ---
 
@@ -51,8 +51,8 @@ The plugin operates as a self-contained CPMK companion module that performs the 
 
 Follow these steps to install and configure `rga-announcer`:
 
-1. **Download Plugin**: Build or download `rga-announcer-1.0.0-SNAPSHOT.jar`.
-2. **Copy Jar File**: Place `rga-announcer-1.0.0-SNAPSHOT.jar` inside your server `plugins/` directory.
+1. **Download Plugin**: Build or download `rga-announcer-1.0.1.jar`.
+2. **Copy Jar File**: Place `rga-announcer-1.0.1.jar` inside your server `plugins/` directory.
 3. **Start Server**: Start the server to generate default configuration files (`config.yml` and `alerts.yml`).
 4. **Configure Discord Webhook** *(Optional)*:
    - Open `plugins/RonlabAnnouncer/config.yml`.
@@ -110,7 +110,35 @@ announcements:
 
 ---
 
-## 7. Build from Source
+## 7. PlaceholderAPI & Simple Discord RPC Integration
+
+`rga-announcer` provides an optional soft dependency integration with **PlaceholderAPI (PAPI)** to expose dynamic minigame session placeholders for client mods such as **Simple Discord RPC**.
+
+### Exposed Placeholders
+
+| Placeholder | Example Output | Description |
+| :--- | :--- | :--- |
+| `%rga_minigame%` | `Turf Wars` / `Hub` | Name of the player's active minigame or `Hub`. |
+| `%rga_arena%` | `turf_map_01` / `Hub` | Name of the active arena world or `Hub`. |
+| `%rga_player_count%` | `8` / `0` | Number of participants in the match. |
+| `%rga_match_state%` | `IN_GAME` / `HUB` | Current match state of the player. |
+
+### Simple Discord RPC Client Setup
+
+Players using **Simple Discord RPC** on their Minecraft client can configure Rich Presence using these placeholders:
+
+1. Install **PlaceholderAPI** on the server.
+2. Install **Simple Discord RPC** on the client launcher (Modrinth / CurseForge).
+3. In Simple RPC configuration, set lines to:
+   ```json
+   "Line1": "Playing %rga_minigame%",
+   "Line2": "Arena: %rga_arena% (%rga_player_count% players)"
+   ```
+4. Discord Rich Presence automatically displays live minigame status in $O(1)$ off-thread execution time.
+
+---
+
+## 8. Build from Source
 
 ### Requirements
 - **Java Development Kit (JDK)**: Version 25
@@ -125,11 +153,12 @@ mvn clean package
 ```
 
 The compiled output file is created at:
-`target/rga-announcer-1.0.0-SNAPSHOT.jar`
+`target/rga-announcer-1.0.1.jar`
 
 ---
 
-## 8. License
+## 9. License
 
 This project is licensed under the Apache License 2.0. See the [LICENSE](LICENSE) file for details.
+
 
