@@ -227,6 +227,23 @@ public class DisplayManager implements Listener {
         String fav = (careerCacheManager != null) ? careerCacheManager.getFavoriteGame(uuid) : "None";
         int activeLobbies = (stateRegistry != null) ? stateRegistry.getActiveSessionCount() : 0;
 
+        int onlinePlayers = 0;
+        int maxPlayers = 20;
+        try {
+            onlinePlayers = Bukkit.getOnlinePlayers().size();
+            maxPlayers = Bukkit.getMaxPlayers();
+        } catch (Throwable t) {
+            onlinePlayers = 0;
+            maxPlayers = 20;
+        }
+
+        boolean papiAvailable = false;
+        try {
+            papiAvailable = Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI");
+        } catch (Throwable t) {
+            papiAvailable = false;
+        }
+
         List<Component> formattedLines = new ArrayList<>();
         for (String rawLine : rawLines) {
             String line = rawLine
@@ -237,7 +254,20 @@ public class DisplayManager implements Listener {
                     .replace("%rga_stat_total_wins%", String.valueOf(wins))
                     .replace("%rga_stat_games_played%", String.valueOf(games))
                     .replace("%rga_stat_favorite_game%", fav)
-                    .replace("%rga_active_lobbies%", String.valueOf(activeLobbies));
+                    .replace("%rga_active_lobbies%", String.valueOf(activeLobbies))
+                    .replace("%rga_server_online%", String.valueOf(onlinePlayers))
+                    .replace("%server_online%", String.valueOf(onlinePlayers))
+                    .replace("%rga_server_max_players%", String.valueOf(maxPlayers))
+                    .replace("%server_max_players%", String.valueOf(maxPlayers));
+
+            if (papiAvailable) {
+                try {
+                    line = me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, line);
+                } catch (Throwable t) {
+                    // Ignore PAPI exception
+                }
+            }
+
             try {
                 formattedLines.add(MiniMessage.miniMessage().deserialize(line));
             } catch (Throwable t) {

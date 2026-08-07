@@ -30,11 +30,13 @@ scoreboard:
     - "lobby"
   lines:
     - "<gray>----------------------</gray>"
-    - "<white>Player:</white> <yellow>%player_name%</yellow>"
-    - "<white>Rank:</white> <green>%vault_group%</green>"
-    - ""
-    - "<white>Minigame:</white> <gold>%rga_minigame%</gold>"
-    - "<white>Status:</white> <aqua>%rga_match_state%</aqua>"
+    - "<white>Online:</white> <green>%rga_server_online%</green><gray>/</gray><green>%rga_server_max_players%</green>"
+    - "<white>Active Games:</white> <gold>%rga_active_lobbies%</gold>"
+    - "<gray>----------------------</gray>"
+    - "<gold><bold>YOUR CAREER</bold></gold>"
+    - "<white>Total Wins:</white> <yellow>%rga_stat_total_wins%</yellow>"
+    - "<white>Games Played:</white> <yellow>%rga_stat_games_played%</yellow>"
+    - "<white>Favorite:</white> <light_purple>%rga_stat_favorite_game%</light_purple>"
     - "<gray>----------------------</gray>"
     - "<yellow>play.ronlab.site</yellow>"
 

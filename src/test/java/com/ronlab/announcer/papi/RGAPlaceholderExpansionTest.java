@@ -65,6 +65,8 @@ public class RGAPlaceholderExpansionTest {
         assertEquals("0", expansion.onRequest(mockPlayer, "stat_games_played"));
         assertEquals("None", expansion.onRequest(mockPlayer, "stat_favorite_game"));
         assertEquals("0", expansion.onRequest(mockPlayer, "active_lobbies"));
+        assertNotNull(expansion.onRequest(mockPlayer, "server_online"));
+        assertNotNull(expansion.onRequest(mockPlayer, "server_max_players"));
         assertNull(expansion.onRequest(mockPlayer, "invalid_placeholder"));
     }
 
@@ -92,5 +94,7 @@ public class RGAPlaceholderExpansionTest {
     public void testNullSafety() {
         assertEquals("", expansion.onRequest(null, "minigame"));
         assertEquals("0", expansion.onRequest(null, "active_lobbies"));
+        assertNotNull(expansion.onRequest(null, "server_online"));
+        assertNotNull(expansion.onRequest(null, "server_max_players"));
     }
 }

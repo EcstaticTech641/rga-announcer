@@ -2,6 +2,7 @@ package com.ronlab.announcer.papi;
 
 import com.ronlab.announcer.cache.CareerCacheManager;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
+import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -11,7 +12,8 @@ import java.util.UUID;
 /**
  * PlaceholderAPI expansion exposing non-blocking RGA placeholders:
  * %rga_minigame%, %rga_arena%, %rga_player_count%, %rga_match_state%,
- * %rga_stat_total_wins%, %rga_stat_games_played%, %rga_stat_favorite_game%, %rga_active_lobbies%.
+ * %rga_stat_total_wins%, %rga_stat_games_played%, %rga_stat_favorite_game%, %rga_active_lobbies%,
+ * %rga_server_online%, %rga_server_max_players%.
  */
 @NullMarked
 public class RGAPlaceholderExpansion extends PlaceholderExpansion {
@@ -62,6 +64,22 @@ public class RGAPlaceholderExpansion extends PlaceholderExpansion {
         String param = params.toLowerCase();
         if ("active_lobbies".equals(param) || "active_sessions".equals(param)) {
             return String.valueOf(registry.getActiveSessionCount());
+        }
+
+        if ("server_online".equals(param) || "online".equals(param) || "online_players".equals(param)) {
+            try {
+                return String.valueOf(Bukkit.getOnlinePlayers().size());
+            } catch (Throwable t) {
+                return "0";
+            }
+        }
+
+        if ("server_max_players".equals(param) || "max_players".equals(param)) {
+            try {
+                return String.valueOf(Bukkit.getMaxPlayers());
+            } catch (Throwable t) {
+                return "20";
+            }
         }
 
         if (player == null) {
