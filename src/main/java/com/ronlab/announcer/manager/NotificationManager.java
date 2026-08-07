@@ -10,6 +10,7 @@ import com.ronlab.rga.api.stats.RGAStatsProvider;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -98,26 +99,10 @@ public class NotificationManager {
     public void handlePlayerJoin(Player player) {
         if (player == null || !player.isOnline()) return;
         UUID uuid = player.getUniqueId();
-        String playerName = player.getName();
 
         // Tier 1: Session First-Join (private Title/Subtitle/ActionBar)
         if (sessionJoinedPlayers.add(uuid)) {
-            Component mainTitle = Component.text("Welcome to ", NamedTextColor.GOLD)
-                    .append(Component.text("Ronlab Network", NamedTextColor.YELLOW, TextDecoration.BOLD));
-            Component subtitle = Component.text("Type ", NamedTextColor.GRAY)
-                    .append(Component.text("/rga alerts", NamedTextColor.GREEN))
-                    .append(Component.text(" to toggle match alerts", NamedTextColor.GRAY));
-
-            Title titleTimes = Title.title(
-                    mainTitle,
-                    subtitle,
-                    Title.Times.times(Duration.ofMillis(500), Duration.ofMillis(3500), Duration.ofMillis(500))
-            );
-
-            player.showTitle(titleTimes);
-            player.sendActionBar(Component.text("Welcome back, ", NamedTextColor.GREEN)
-                    .append(Component.text(playerName, NamedTextColor.WHITE))
-                    .append(Component.text("!", NamedTextColor.GREEN)));
+            sendSessionWelcome(player);
         }
 
         // Tier 2: First Ever Join (Async DB check via RGAStatsProvider)
@@ -126,23 +111,66 @@ public class NotificationManager {
             try {
                 provider.playerExists(uuid).thenAcceptAsync(exists -> {
                     if (!exists) {
-                        Component firstEverWelcome = Component.text("[Ronlab] ", NamedTextColor.GOLD, TextDecoration.BOLD)
-                                .append(Component.text("Welcome ", NamedTextColor.YELLOW))
-                                .append(Component.text(playerName, NamedTextColor.GREEN, TextDecoration.BOLD))
-                                .append(Component.text(" to the server for the first time!", NamedTextColor.YELLOW));
-
-                        // Dispatch public chat broadcast on main thread
                         Bukkit.getScheduler().runTask(plugin, () -> {
-                            Bukkit.broadcast(firstEverWelcome);
+                            sendNetworkFirstJoinBroadcast(player);
                         });
+                        // Seed baseline 'global' profile so future checks return true immediately
+                        provider.recordMatchResult(uuid, "global", false, 0, 0, "{}");
                     }
                 }, runnable -> Bukkit.getScheduler().runTask(plugin, runnable)).exceptionally(ex -> {
-                    logger.fine("[rga-announcer] Handled exception checking playerExists for " + playerName + ": " + ex.getMessage());
+                    logger.fine("[rga-announcer] Handled exception checking playerExists for " + player.getName() + ": " + ex.getMessage());
                     return null;
                 });
             } catch (Throwable t) {
                 logger.fine("[rga-announcer] Exception invoking playerExists: " + t.getMessage());
             }
+        }
+    }
+
+    /**
+     * Sends private session welcome Title, Subtitle, and ActionBar prompt to player.
+     */
+    public void sendSessionWelcome(Player player) {
+        if (player == null || !player.isOnline()) return;
+
+        String rawTitle = (configManager != null) ? configManager.getSessionWelcomeTitle() : "<gold>Welcome Back!</gold>";
+        String rawSubtitle = (configManager != null) ? configManager.getSessionWelcomeSubtitle() : "<yellow>Opening menu with your RGA Compass...</yellow>";
+        String rawActionbar = (configManager != null) ? configManager.getSessionWelcomeActionbar() : "<gray>Type <yellow>/rga alerts</yellow> to toggle broadcast preferences.</gray>";
+
+        Component mainTitle = parseMiniMessage(rawTitle, Component.text("Welcome to Ronlab Network!", NamedTextColor.GOLD));
+        Component subtitle = parseMiniMessage(rawSubtitle, Component.text("Opening menu with your RGA Compass...", NamedTextColor.YELLOW));
+        Component actionbar = parseMiniMessage(rawActionbar, Component.text("Type /rga alerts to toggle broadcast preferences.", NamedTextColor.GRAY));
+
+        Title titleTimes = Title.title(
+                mainTitle,
+                subtitle,
+                Title.Times.times(Duration.ofMillis(500), Duration.ofMillis(3500), Duration.ofMillis(500))
+        );
+
+        player.showTitle(titleTimes);
+        player.sendActionBar(actionbar);
+    }
+
+    /**
+     * Dispatches public network first-join broadcast announcing a new player's first-ever join.
+     */
+    public void sendNetworkFirstJoinBroadcast(Player player) {
+        if (player == null) return;
+
+        String rawBroadcast = (configManager != null) ? configManager.getFirstJoinBroadcast() : "<gold>[Ronlab]</gold> <yellow><player></yellow> joined Ronlab for the first time! Welcome!";
+        String formatted = rawBroadcast
+                .replace("<prefix>", "<gold>[Ronlab]</gold>")
+                .replace("<player>", player.getName());
+
+        Component broadcastMsg = parseMiniMessage(formatted, Component.text("[Ronlab] Welcome " + player.getName() + " to the server for the first time!", NamedTextColor.YELLOW));
+        Bukkit.broadcast(broadcastMsg);
+    }
+
+    private Component parseMiniMessage(String input, Component fallback) {
+        try {
+            return MiniMessage.miniMessage().deserialize(input);
+        } catch (Throwable t) {
+            return fallback;
         }
     }
 

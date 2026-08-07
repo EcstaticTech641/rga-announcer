@@ -17,17 +17,41 @@
 # - fall thresholds: Y-level coordinate boundaries triggering player elimination or void reset.
 # ==============================================================================
 
+# Hub World Identifier - The ONLY world where the default sidebar displays
+hub-world-name: "world_hub"
+
+# Dynamic Scoreboard Text (MiniMessage / Adventure Supported)
+scoreboard:
+  title: "<gradient:#FF5555:#FFAA00><bold>RONLAB NETWORK</bold></gradient>"
+  # List of worlds where the Hub Tab/Sidebar should be displayed
+  allowed-worlds:
+    - "world_hub"
+    - "hub"
+    - "lobby"
+  lines:
+    - "<gray>----------------------</gray>"
+    - "<white>Player:</white> <yellow>%player_name%</yellow>"
+    - "<white>Rank:</white> <green>%vault_group%</green>"
+    - ""
+    - "<white>Minigame:</white> <gold>%rga_minigame%</gold>"
+    - "<white>Status:</white> <aqua>%rga_match_state%</aqua>"
+    - "<gray>----------------------</gray>"
+    - "<yellow>play.ronlab.site</yellow>"
+
+# Broadcast & Welcome Notifications
+notifications:
+  first-join-broadcast: "<prefix> <yellow><player></yellow> joined Ronlab for the first time! Welcome!"
+  session-welcome:
+    title: "<gold>Welcome Back!</gold>"
+    subtitle: "<yellow>Opening menu with your RGA Compass...</yellow>"
+    actionbar: "<gray>Type <yellow>/rga alerts</yellow> to toggle broadcast preferences.</gray>"
+
 # Discord Webhook integration settings
 discord:
-  # Enable or disable Discord webhook match notifications (true = enabled, false = disabled)
   enabled: false
-  # Target HTTP Webhook URL generated from Discord Channel Settings -> Integrations -> Webhooks
   webhook-url: "https://discord.com/api/webhooks/YOUR_WEBHOOK_URL"
 
 # Announcement broadcast parameters across server world types
 announcements:
-  # Send rich interactive Adventure components with hover cards and click actions to Hub world players
   enable-hub-interactive: true
-  # Send clean single-line plain text broadcast notifications to SMP/Creative world players
   enable-smp-plaintext: true
-

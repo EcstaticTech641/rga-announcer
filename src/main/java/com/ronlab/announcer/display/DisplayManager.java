@@ -1,5 +1,6 @@
 package com.ronlab.announcer.display;
 
+import com.ronlab.announcer.config.ConfigManager;
 import com.ronlab.rga.api.event.MinigameConcludeEvent;
 import com.ronlab.rga.api.event.MinigameStartEvent;
 import com.ronlab.rga.api.stats.RGAStatsProvider;
@@ -7,9 +8,15 @@ import io.papermc.paper.scoreboard.numbers.NumberFormat;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scoreboard.Criteria;
@@ -20,36 +27,43 @@ import org.bukkit.scoreboard.ScoreboardManager;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Logger;
 
 /**
- * Manages TabList presentation, Hub sidebar scoreboards, and delayed post-teleport scoreboard unmounting.
- * Enforces PaperMC's objective.numberFormat(NumberFormat.blank()) on sidebar objectives to suppress margin numbers.
+ * 2.0 Architectural Pivot: Allowed-Worlds Pattern
+ * Decouples scoreboard mounting from teleport timing and binds it strictly to state-verification events (PlayerChangedWorldEvent).
+ * Paper fires PlayerChangedWorldEvent ONLY AFTER the player entity is fully in the new world.
  */
 @NullMarked
-public class DisplayManager {
+public class DisplayManager implements Listener {
 
     private final JavaPlugin plugin;
+    private final @Nullable ConfigManager configManager;
     private final Logger logger;
     private @Nullable RGAStatsProvider injectedStatsProvider;
 
     public DisplayManager(JavaPlugin plugin, Logger logger) {
-        this.plugin = plugin;
-        this.logger = logger;
+        this(plugin, null, null, logger);
     }
 
-    public DisplayManager(JavaPlugin plugin, @Nullable RGAStatsProvider statsProvider, Logger logger) {
+    public DisplayManager(JavaPlugin plugin, @Nullable ConfigManager configManager, Logger logger) {
+        this(plugin, configManager, null, logger);
+    }
+
+    public DisplayManager(JavaPlugin plugin, @Nullable ConfigManager configManager, @Nullable RGAStatsProvider statsProvider, Logger logger) {
         this.plugin = plugin;
+        this.configManager = configManager;
         this.injectedStatsProvider = statsProvider;
         this.logger = logger;
     }
 
     /**
      * Retrieves the RGAStatsProvider service asynchronously/lazily with a fallback guard.
-     * Wrapped in requireNonNullElseGet to prevent NullPointerExceptions if rga-core is uninstalled or late-bound.
      */
     public @Nullable RGAStatsProvider getStatsProvider() {
         if (injectedStatsProvider != null) {
@@ -66,9 +80,47 @@ public class DisplayManager {
         return null;
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onJoin(PlayerJoinEvent event) {
+        if (event == null || event.getPlayer() == null) return;
+        applyScoreboard(event.getPlayer());
+    }
+
+    /**
+     * Paper fires PlayerChangedWorldEvent ONLY AFTER the player entity is fully in the new world.
+     * This is the ONLY safe place to evaluate scoreboard state, completely eliminating teleport timing race conditions.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        if (event == null || event.getPlayer() == null) return;
+        applyScoreboard(event.getPlayer());
+    }
+
+    /**
+     * Evaluates actual world state and mounts or unmounts the Hub scoreboard cleanly.
+     */
+    public void applyScoreboard(Player player) {
+        if (player == null || !player.isOnline()) return;
+
+        if (isHubWorld(player.getWorld())) {
+            // Player is in an allowed Hub world -> Mount Hub Sidebar & TabList
+            setupHubScoreboard(player);
+            updateTabList(player);
+        } else {
+            // Player is in SMP, Creative, or Minigame -> Unmount Hub Sidebar
+            Scoreboard mainScoreboard = Bukkit.getScoreboardManager().getMainScoreboard();
+            if (player.getScoreboard() != mainScoreboard) {
+                try {
+                    player.setScoreboard(mainScoreboard);
+                } catch (Throwable t) {
+                    logger.fine("[rga-announcer] Exception resetting scoreboard on world change for " + player.getName() + ": " + t.getMessage());
+                }
+            }
+        }
+    }
+
     /**
      * Renders TabList header and footer for a player.
-     * Uses Adventure Component APIs and safe fallback text if RGAStatsProvider is null.
      */
     public void updateTabList(Player player) {
         if (player == null || !player.isOnline()) return;
@@ -106,9 +158,13 @@ public class DisplayManager {
         ScoreboardManager manager = Bukkit.getScoreboardManager();
         Scoreboard board = manager.getNewScoreboard();
 
-        Component title = Component.text("✦ ", NamedTextColor.GOLD)
-                .append(Component.text("RONLAB LOBBY", NamedTextColor.YELLOW, TextDecoration.BOLD))
-                .append(Component.text(" ✦", NamedTextColor.GOLD));
+        String rawTitle = (configManager != null) ? configManager.getScoreboardTitle() : "<gradient:#FF5555:#FFAA00><bold>RONLAB NETWORK</bold></gradient>";
+        Component title;
+        try {
+            title = MiniMessage.miniMessage().deserialize(rawTitle);
+        } catch (Throwable t) {
+            title = Component.text("✦ RONLAB LOBBY ✦", NamedTextColor.GOLD, TextDecoration.BOLD);
+        }
 
         Objective objective = board.registerNewObjective("rga_hub", Criteria.DUMMY, title);
         objective.setDisplaySlot(DisplaySlot.SIDEBAR);
@@ -120,27 +176,35 @@ public class DisplayManager {
             logger.fine("[rga-announcer] Could not apply NumberFormat.blank(): " + t.getMessage());
         }
 
-        RGAStatsProvider provider = getStatsProvider();
-        String statsStatus = (provider != null) ? "Active" : "Unavailable";
-        NamedTextColor statsColor = (provider != null) ? NamedTextColor.GREEN : NamedTextColor.RED;
-
-        List<Component> lines = List.of(
-                Component.text(" ", NamedTextColor.WHITE),
-                Component.text("Welcome, ", NamedTextColor.GRAY).append(Component.text(player.getName(), NamedTextColor.WHITE)),
-                Component.text("  ", NamedTextColor.WHITE),
-                Component.text("Status: ", NamedTextColor.GRAY).append(Component.text("In Hub", NamedTextColor.AQUA)),
-                Component.text("Stats Engine: ", NamedTextColor.GRAY).append(Component.text(statsStatus, statsColor)),
-                Component.text("   ", NamedTextColor.WHITE),
-                Component.text("Play: ", NamedTextColor.GRAY).append(Component.text("/rga spectate", NamedTextColor.YELLOW)),
-                Component.text("Alerts: ", NamedTextColor.GRAY).append(Component.text("/rga alerts", NamedTextColor.GOLD)),
-                Component.text("    ", NamedTextColor.WHITE),
-                Component.text("ronlab.com", NamedTextColor.DARK_GRAY)
+        List<String> rawLines = (configManager != null) ? configManager.getScoreboardLines() : List.of(
+                "<gray>----------------------</gray>",
+                "<white>Player:</white> <yellow>%player_name%</yellow>",
+                "<white>Rank:</white> <green>%vault_group%</green>",
+                "",
+                "<white>Minigame:</white> <gold>%rga_minigame%</gold>",
+                "<white>Status:</white> <aqua>%rga_match_state%</aqua>",
+                "<gray>----------------------</gray>",
+                "<yellow>play.ronlab.site</yellow>"
         );
 
-        for (int i = 0; i < lines.size(); i++) {
-            int score = lines.size() - i;
+        List<Component> formattedLines = new ArrayList<>();
+        for (String rawLine : rawLines) {
+            String line = rawLine
+                    .replace("%player_name%", player.getName())
+                    .replace("%vault_group%", "Player")
+                    .replace("%rga_minigame%", "Hub")
+                    .replace("%rga_match_state%", "HUB");
+            try {
+                formattedLines.add(MiniMessage.miniMessage().deserialize(line));
+            } catch (Throwable t) {
+                formattedLines.add(Component.text(line));
+            }
+        }
+
+        for (int i = 0; i < formattedLines.size(); i++) {
+            int score = formattedLines.size() - i;
             String lineName = "line_" + score;
-            objective.getScore(lineName).customName(lines.get(i));
+            objective.getScore(lineName).customName(formattedLines.get(i));
             objective.getScore(lineName).setScore(score);
         }
 
@@ -195,21 +259,24 @@ public class DisplayManager {
     }
 
     public void updateHubScoreboardIfInHub(Player player) {
-        if (player != null && player.isOnline() && isHubWorld(player.getWorld())) {
-            setupHubScoreboard(player);
-            updateTabList(player);
+        if (player != null && player.isOnline()) {
+            applyScoreboard(player);
         }
+    }
+
+    public boolean isHubWorldName(@Nullable String worldName) {
+        if (worldName == null || worldName.isBlank()) return true;
+        String name = worldName.toLowerCase();
+        Set<String> allowed = (configManager != null) ? configManager.getAllowedWorlds() : Set.of("world_hub", "hub", "lobby");
+        if (allowed.contains(name)) {
+            return true;
+        }
+        String configuredHub = (configManager != null) ? configManager.getHubWorldName().toLowerCase() : "world_hub";
+        return name.equalsIgnoreCase(configuredHub) || name.equals("world") || name.equals("hub") || name.contains("hub") || name.endsWith("_hub");
     }
 
     public boolean isHubWorld(@Nullable World world) {
         if (world == null) return true;
-        String name = world.getName().toLowerCase();
-        if (name.equals("world") || name.equals("hub") || name.contains("hub") || name.endsWith("_hub")) {
-            return true;
-        }
-        if (!Bukkit.getWorlds().isEmpty() && world.equals(Bukkit.getWorlds().get(0))) {
-            return true;
-        }
-        return false;
+        return isHubWorldName(world.getName());
     }
 }

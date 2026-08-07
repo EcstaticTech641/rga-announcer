@@ -62,7 +62,7 @@ public class RonlabAnnouncer extends JavaPlugin {
             statsManager = new SessionStatsManager();
 
             // Initialize DisplayManager, NotificationManager & SessionStateRegistry
-            displayManager = new DisplayManager(this, getLogger());
+            displayManager = new DisplayManager(this, configManager, getLogger());
             notificationManager = new NotificationManager(this, alertsManager, statsManager, configManager, discordBridge, getLogger());
             stateRegistry = new SessionStateRegistry();
 
@@ -72,9 +72,12 @@ public class RonlabAnnouncer extends JavaPlugin {
                     this
             );
 
+            // Register display manager world change listener
+            getServer().getPluginManager().registerEvents(displayManager, this);
+
             // Register session join listener
             getServer().getPluginManager().registerEvents(
-                    new SessionJoinListener(notificationManager, displayManager, getLogger()),
+                    new SessionJoinListener(this, notificationManager, displayManager, null, getLogger()),
                     this
             );
 

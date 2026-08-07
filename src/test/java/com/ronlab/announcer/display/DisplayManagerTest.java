@@ -48,7 +48,7 @@ public class DisplayManagerTest {
             }
         };
 
-        DisplayManager managerWithStats = new DisplayManager(null, mockProvider, logger);
+        DisplayManager managerWithStats = new DisplayManager(null, null, mockProvider, logger);
         assertNotNull(managerWithStats.getStatsProvider());
         assertEquals(mockProvider, managerWithStats.getStatsProvider());
     }
@@ -56,11 +56,18 @@ public class DisplayManagerTest {
     @Test
     public void testIsHubWorldClassification() {
         assertTrue(displayManager.isHubWorld(null));
+        assertTrue(displayManager.isHubWorldName("world_hub"));
+        assertTrue(displayManager.isHubWorldName("hub"));
+        assertTrue(displayManager.isHubWorldName("lobby"));
+        assertFalse(displayManager.isHubWorldName("turf_arena_1"));
     }
 
     @Test
     public void testFailSafeOnNullEvents() {
         assertDoesNotThrow(() -> displayManager.handleMinigameStart(null));
         assertDoesNotThrow(() -> displayManager.handleMinigameConclude(null));
+        assertDoesNotThrow(() -> displayManager.onJoin(null));
+        assertDoesNotThrow(() -> displayManager.onWorldChange(null));
+        assertDoesNotThrow(() -> displayManager.applyScoreboard(null));
     }
 }

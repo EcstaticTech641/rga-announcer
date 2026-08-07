@@ -1,6 +1,6 @@
 # rga-announcer User & Administrator Guide
 
-**Version**: `1.0.1`  
+**Version**: `1.0.2`  
 **Specification Standard**: ASD-STE100 (Simplified Technical English)  
 **Target Environment**: Java 25 | PaperMC 26.2  
 **Architecture Standard**: Micro-Companion Architecture (CPMK)
@@ -19,7 +19,7 @@ Follow these steps to deploy `rga-announcer`:
    - Ensure `RonlabGameAssistant` (`rga-core`) is installed in the `plugins/` directory.
 
 2. **Install Plugin**:
-   - Copy `rga-announcer-1.0.1.jar` to `plugins/`.
+   - Copy `rga-announcer-1.0.2.jar` to `plugins/`.
    - Start the server.
 
 3. **Configure Settings**:
@@ -80,6 +80,11 @@ When a minigame concludes, players receive a message with a gold **`[View Stats]
 ## 5. Configuration Reference (`config.yml`)
 
 ### Configuration Parameters
+- **`hub-world-name`**: The target Hub world name (e.g. `"world_hub"`) where the network sidebar scoreboard is mounted. Non-hub worlds completely unmount the sidebar.
+- **`scoreboard.title`**: MiniMessage formatted title header for the Hub sidebar.
+- **`scoreboard.lines`**: MiniMessage formatted list lines for the Hub sidebar supporting `%player_name%`, `%vault_group%`, `%rga_minigame%`, and `%rga_match_state%`.
+- **`notifications.first-join-broadcast`**: Public network chat broadcast template when a new player joins for the first time.
+- **`notifications.session-welcome`**: Private title, subtitle, and actionbar prompt sent on session first-join.
 - **`discord.enabled`**: Enables or disables Discord webhook match notifications (`true` or `false`).
 - **`discord.webhook-url`**: HTTP URL for the Discord channel webhook integration.
 - **`announcements.enable-hub-interactive`**: Enables rich interactive Adventure components with hover/click options for Hub players.

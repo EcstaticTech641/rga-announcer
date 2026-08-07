@@ -1,6 +1,6 @@
 # rga-announcer
 
-**Version**: `1.0.1`  
+**Version**: `1.0.2`  
 **Specification Standard**: ASD-STE100 (Simplified Technical English)  
 **Target Environment**: Java 25 | PaperMC 26.2  
 **Architecture Standard**: Micro-Companion Architecture (CPMK)
@@ -43,7 +43,7 @@ The plugin operates as a self-contained CPMK companion module that performs the 
 
 - **Minecraft Server**: PaperMC 26.2 or newer (`api-version: '26.2'`)
 - **Java Version**: Java 25 or newer
-- **Core Dependency**: `RonlabGameAssistant` (`com.ronlab:rga-api:1.13.0`) configured under `dependencies.server.RonlabGameAssistant` (`required: true`, `join-classpath: true`)
+- **Core Dependency**: `RonlabGameAssistant` (`com.ronlab:rga-api:1.13.1`) configured under `dependencies.server.RonlabGameAssistant` (`required: true`, `join-classpath: true`)
 
 ---
 
@@ -51,8 +51,8 @@ The plugin operates as a self-contained CPMK companion module that performs the 
 
 Follow these steps to install and configure `rga-announcer`:
 
-1. **Download Plugin**: Build or download `rga-announcer-1.0.1.jar`.
-2. **Copy Jar File**: Place `rga-announcer-1.0.1.jar` inside your server `plugins/` directory.
+1. **Download Plugin**: Build or download `rga-announcer-1.0.2.jar`.
+2. **Copy Jar File**: Place `rga-announcer-1.0.2.jar` inside your server `plugins/` directory.
 3. **Start Server**: Start the server to generate default configuration files (`config.yml` and `alerts.yml`).
 4. **Configure Discord Webhook** *(Optional)*:
    - Open `plugins/RonlabAnnouncer/config.yml`.
@@ -87,17 +87,43 @@ Follow these steps to install and configure `rga-announcer`:
 # RonlabAnnouncer Configuration Schema (PaperMC 26.2 / CPMK Standard)
 # ==============================================================================
 
-discord:
-  enabled: false
-  webhook-url: "https://discord.com/api/webhooks/YOUR_WEBHOOK_URL"
+# Hub World Identifier - The ONLY world where the default sidebar displays
+hub-world-name: "world_hub"
 
-announcements:
-  enable-hub-interactive: true
-  enable-smp-plaintext: true
+# Dynamic Scoreboard Text (MiniMessage / Adventure Supported)
+scoreboard:
+  title: "<gradient:#FF5555:#FFAA00><bold>RONLAB NETWORK</bold></gradient>"
+  lines:
+    - "<gray>----------------------</gray>"
+    - "<white>Player:</white> <yellow>%player_name%</yellow>"
+    - "<white>Rank:</white> <green>%vault_group%</green>"
+    - ""
+    - "<white>Minigame:</white> <gold>%rga_minigame%</gold>"
+    - "<white>Status:</white> <aqua>%rga_match_state%</aqua>"
+    - "<gray>----------------------</gray>"
+    - "<yellow>play.ronlab.site</yellow>"
+
+# Broadcast & Welcome Notifications
+notifications:
+  first-join-broadcast: "<prefix> <yellow><player></yellow> joined Ronlab for the first time! Welcome!"
+  session-welcome:
+    title: "<gold>Welcome Back!</gold>"
+    subtitle: "<yellow>Opening menu with your RGA Compass...</yellow>"
+    actionbar: "<gray>Type <yellow>/rga alerts</yellow> to toggle broadcast preferences.</gray>"
+
+# Discord Webhook Settings
+discord:
+  enabled: true
+  webhook-url: "https://discord.com/api/webhooks/YOUR_WEBHOOK_URL"
 ```
 
 ### Parameter Reference
 
+- `hub-world-name` (`string`): The target Hub world name where the network sidebar scoreboard is mounted. Non-hub worlds completely unmount the sidebar. Default is `"world_hub"`.
+- `scoreboard.title` (`string`): MiniMessage formatted title for the Hub sidebar.
+- `scoreboard.lines` (`list`): MiniMessage lines for the Hub sidebar supporting `%player_name%`, `%vault_group%`, `%rga_minigame%`, and `%rga_match_state%`.
+- `notifications.first-join-broadcast` (`string`): Public network chat broadcast template when a new player joins for the first time.
+- `notifications.session-welcome` (`object`): Private title, subtitle, and actionbar prompt sent on session first-join.
 - `discord.enabled` (`boolean`): Set to `true` to send Discord Webhook messages. Default is `false`.
 - `discord.webhook-url` (`string`): The HTTP URL of your Discord Webhook.
 - `announcements.enable-hub-interactive` (`boolean`): Set to `true` to send interactive Adventure components to Hub players. Default is `true`.
@@ -153,7 +179,7 @@ mvn clean package
 ```
 
 The compiled output file is created at:
-`target/rga-announcer-1.0.1.jar`
+`target/rga-announcer-1.0.2.jar`
 
 ---
 

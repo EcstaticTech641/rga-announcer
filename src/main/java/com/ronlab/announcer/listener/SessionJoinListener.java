@@ -2,28 +2,50 @@ package com.ronlab.announcer.listener;
 
 import com.ronlab.announcer.display.DisplayManager;
 import com.ronlab.announcer.manager.NotificationManager;
+import com.ronlab.rga.api.stats.RGAStatsProvider;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
 /**
  * Event listener that captures PlayerJoinEvent to trigger session welcome titles,
- * async first-ever join public chat announcements, and TabList/Sidebar setup.
+ * async first-ever join public chat announcements with immediate database profile seeding,
+ * and TabList/Sidebar setup.
  */
 @NullMarked
 public class SessionJoinListener implements Listener {
 
+    private final @Nullable Plugin plugin;
     private final NotificationManager notificationManager;
-    private final DisplayManager displayManager;
-    private final Logger logger;
+    private final @Nullable DisplayManager displayManager;
+    private final @Nullable RGAStatsProvider statsProvider;
+    private final @Nullable Logger logger;
+    private final Set<UUID> sessionPlayers = ConcurrentHashMap.newKeySet();
 
     public SessionJoinListener(NotificationManager notificationManager, DisplayManager displayManager, Logger logger) {
+        this(null, notificationManager, displayManager, null, logger);
+    }
+
+    public SessionJoinListener(Plugin plugin, NotificationManager notificationManager, RGAStatsProvider statsProvider) {
+        this(plugin, notificationManager, null, statsProvider, null);
+    }
+
+    public SessionJoinListener(@Nullable Plugin plugin, NotificationManager notificationManager, @Nullable DisplayManager displayManager, @Nullable RGAStatsProvider statsProvider, @Nullable Logger logger) {
+        this.plugin = plugin;
         this.notificationManager = notificationManager;
         this.displayManager = displayManager;
+        this.statsProvider = statsProvider;
         this.logger = logger;
     }
 
@@ -31,14 +53,46 @@ public class SessionJoinListener implements Listener {
     public void onPlayerJoin(PlayerJoinEvent event) {
         try {
             if (event == null || event.getPlayer() == null) return;
+            Player player = event.getPlayer();
+            UUID uuid = player.getUniqueId();
 
-            // Trigger dual-mode join notifications (session title + first-ever public chat)
-            notificationManager.handlePlayerJoin(event.getPlayer());
+            // 1. Uptime Session Welcome (Private Title/Actionbar)
+            if (sessionPlayers.add(uuid)) {
+                notificationManager.sendSessionWelcome(player);
+            }
 
-            // Trigger TabList and Hub sidebar presentation setup
-            displayManager.updateHubScoreboardIfInHub(event.getPlayer());
+            // 2. Lifetime First-Ever Join Check & Immediate Profile Seeding
+            RGAStatsProvider provider = (statsProvider != null) ? statsProvider : notificationManager.getStatsProvider();
+            if (provider != null) {
+                provider.playerExists(uuid).thenAccept(exists -> {
+                    if (!exists) {
+                        // Dispatch public first-join broadcast on main thread
+                        if (plugin != null) {
+                            Bukkit.getScheduler().runTask(plugin, () -> notificationManager.sendNetworkFirstJoinBroadcast(player));
+                        } else {
+                            notificationManager.sendNetworkFirstJoinBroadcast(player);
+                        }
+
+                        // Seed baseline 'global' profile so future checks return true immediately
+                        try {
+                            provider.recordMatchResult(uuid, "global", false, 0, 0, "{}");
+                        } catch (Throwable t) {
+                            if (logger != null) {
+                                logger.fine("[rga-announcer] Exception seeding global stats record: " + t.getMessage());
+                            }
+                        }
+                    }
+                });
+            }
+
+            // 3. TabList and Hub sidebar presentation setup
+            if (displayManager != null) {
+                displayManager.updateHubScoreboardIfInHub(player);
+            }
         } catch (Throwable t) {
-            logger.warning("[rga-announcer] Exception in SessionJoinListener.onPlayerJoin: " + t.getMessage());
+            if (logger != null) {
+                logger.warning("[rga-announcer] Exception in SessionJoinListener.onPlayerJoin: " + t.getMessage());
+            }
         }
     }
 }

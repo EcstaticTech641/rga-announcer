@@ -42,7 +42,7 @@ public class RGAPlaceholderExpansionTest {
     public void testExpansionMetadata() {
         assertEquals("rga", expansion.getIdentifier());
         assertEquals("Ronlab", expansion.getAuthor());
-        assertEquals("1.0.1", expansion.getVersion());
+        assertEquals("1.0.2", expansion.getVersion());
         assertTrue(expansion.persist());
         assertTrue(expansion.canRegister());
     }
