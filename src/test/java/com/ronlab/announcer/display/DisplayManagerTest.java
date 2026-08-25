@@ -63,6 +63,34 @@ public class DisplayManagerTest {
     }
 
     @Test
+    public void testDynamicSessionWorldEvaluation() {
+        assertTrue(displayManager.isSessionWorldName("session_bedwars_1700000000_12345678-1234-1234-1234-123456789abc"));
+        assertTrue(displayManager.isSessionWorldName("session_hub_pvp_1700000000_12345678-1234-1234-1234-123456789abc"));
+        assertFalse(displayManager.isSessionWorldName("world_hub"));
+        assertFalse(displayManager.isSessionWorldName("hub"));
+
+        // By default, dynamic session worlds must be evaluated as non-hub (unmount scoreboard)
+        assertFalse(displayManager.isHubWorldName("session_bedwars_1700000000_12345678-1234-1234-1234-123456789abc"));
+        // Even if mode name contains "hub", dynamic session world is NOT a hub unless explicitly whitelisted
+        assertFalse(displayManager.isHubWorldName("session_hub_pvp_1700000000_12345678-1234-1234-1234-123456789abc"));
+    }
+
+    @Test
+    public void testDynamicSessionWorldExplicitWildcardRouting() {
+        com.ronlab.announcer.config.ConfigManager configManager = new com.ronlab.announcer.config.ConfigManager(logger);
+        org.bukkit.configuration.file.YamlConfiguration yamlConfig = new org.bukkit.configuration.file.YamlConfiguration();
+        yamlConfig.set("scoreboard.allowed-worlds", List.of("world_hub", "hub", "session_hub_*"));
+        configManager.loadFromConfig(yamlConfig);
+
+        DisplayManager managerWithConfig = new DisplayManager(null, configManager, logger);
+
+        // Explicitly routed dynamic session world matches session_hub_* wildcard
+        assertTrue(managerWithConfig.isHubWorldName("session_hub_pvp_1700000000_12345678-1234-1234-1234-123456789abc"));
+        // Unrouted dynamic session world is still unmounted
+        assertFalse(managerWithConfig.isHubWorldName("session_bedwars_1700000000_12345678-1234-1234-1234-123456789abc"));
+    }
+
+    @Test
     public void testFailSafeOnNullEvents() {
         assertDoesNotThrow(() -> displayManager.handleMinigameStart(null));
         assertDoesNotThrow(() -> displayManager.handleMinigameConclude(null));

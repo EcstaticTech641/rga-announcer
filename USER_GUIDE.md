@@ -40,8 +40,9 @@ Follow these steps to deploy `rga-announcer`:
 ### 2.2 Allowed-Worlds Pattern & Scoreboard Rules
 When creating or integrating sidebar scoreboards in CPMK minigames:
 - **Allowed-Worlds Pattern**: Scoreboard visibility is bound strictly to `PlayerChangedWorldEvent` and `PlayerJoinEvent`, completely eliminating teleport timing race conditions.
+- **Dynamic Session World Evaluation**: Dynamic session worlds (`session_<mode>_<timestamp>_<uuid>`) are automatically evaluated as non-hub worlds and unmounted unless explicitly matched in `allowed-worlds` (using exact names or wildcard patterns like `session_hub_*`).
 - **Margin Number Suppression**: Use PaperMC's `objective.numberFormat(NumberFormat.blank())` across all sidebar scoreboards to suppress default red margin numbers.
-- **Flicker-Free Periodic Ticker**: `ScoreboardTicker` updates sidebar lines every 20 ticks (1.0 second) without unregistering/re-registering Objective instances.
+- **Flicker-Free Periodic Ticker**: `ScoreboardTicker` updates sidebar lines every 20 ticks (1.0 second) without unregistering/re-registering Objective instances, skipping players in unrouted dynamic session worlds.
 - **Teardown & Cleanup**: On `MinigameConcludeEvent` or transferring to non-allowed worlds, invoke `player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard())`.
 
 ---
@@ -82,7 +83,7 @@ When a minigame concludes, players receive a message with a gold **`[View Stats]
 
 ### Configuration Parameters
 - **`hub-world-name`**: Default hub world identifier.
-- **`scoreboard.allowed-worlds`**: Lowercased list of worlds where the Hub sidebar displays.
+- **`scoreboard.allowed-worlds`**: Lowercased list of worlds where the Hub sidebar displays (supports exact names and wildcard patterns like `session_hub_*`). Dynamic session worlds (`session_*`) are unmounted by default unless explicitly matched.
 - **`scoreboard.title`**: MiniMessage formatted title header for the Hub sidebar.
 - **`scoreboard.lines`**: MiniMessage formatted list lines supporting `%player_name%`, `%vault_group%`, `%rga_minigame%`, `%rga_match_state%`, `%rga_stat_total_wins%`, `%rga_stat_games_played%`, `%rga_stat_favorite_game%`, and `%rga_active_lobbies%`.
 - **`notifications.first-join-broadcast`**: Public network chat broadcast template when a new player joins for the first time.
@@ -114,7 +115,7 @@ When a minigame concludes, players receive a message with a gold **`[View Stats]
 ## 7. Troubleshooting & FAQ
 
 ### Problem: Scoreboard stays visible in SMP or Minigame worlds.
-- **Cause**: Ensure the target world name is NOT listed in `scoreboard.allowed-worlds` in `config.yml`. `DisplayManager` unmounts the scoreboard in any world not listed in `allowed-worlds`.
+- **Cause**: Ensure the target world name or wildcard pattern is NOT listed in `scoreboard.allowed-worlds` in `config.yml`. `DisplayManager` automatically unmounts scoreboards for dynamic session worlds (`session_<mode>_<timestamp>_<uuid>`) and any non-allowed worlds.
 
 ### Problem: Announcements do not appear in chat.
 - **Cause 1**: You executed `/rga alerts` and opted out. Execute `/rga alerts` to turn alerts back ON.

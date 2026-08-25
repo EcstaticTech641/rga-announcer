@@ -255,14 +255,9 @@ public class AnnouncerEventListener implements Listener {
     }
 
     public boolean isHubWorld(@Nullable World world) {
-        if (world == null) return true;
-        String name = world.getName().toLowerCase();
-        if (name.equals("world") || name.equals("hub") || name.contains("hub") || name.endsWith("_hub")) {
-            return true;
+        if (displayManager != null) {
+            return displayManager.isHubWorld(world);
         }
-        if (!Bukkit.getWorlds().isEmpty() && world.equals(Bukkit.getWorlds().get(0))) {
-            return true;
-        }
-        return false;
+        return new DisplayManager(null, configManager, logger).isHubWorld(world);
     }
 }

@@ -23,7 +23,7 @@ hub-world-name: "world_hub"
 # Dynamic Scoreboard Text (MiniMessage / Adventure Supported)
 scoreboard:
   title: "<gradient:#FF5555:#FFAA00><bold>RONLAB NETWORK</bold></gradient>"
-  # List of worlds where the Hub Tab/Sidebar should be displayed
+  # List of worlds where the Hub Tab/Sidebar should be displayed (Supports exact names & wildcard patterns like session_hub_*)
   allowed-worlds:
     - "world_hub"
     - "hub"

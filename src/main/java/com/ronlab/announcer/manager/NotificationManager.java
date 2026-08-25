@@ -2,6 +2,7 @@ package com.ronlab.announcer.manager;
 
 import com.ronlab.announcer.config.ConfigManager;
 import com.ronlab.announcer.discord.DiscordWebhookBridge;
+import com.ronlab.announcer.display.DisplayManager;
 import com.ronlab.announcer.formatter.AnnouncementFormatter;
 import com.ronlab.announcer.stats.SessionStatsManager;
 import com.ronlab.rga.api.event.MinigameConcludeEvent;
@@ -298,15 +299,7 @@ public class NotificationManager {
     }
 
     public boolean isHubWorld(@Nullable World world) {
-        if (world == null) return true;
-        String name = world.getName().toLowerCase();
-        if (name.equals("world") || name.equals("hub") || name.contains("hub") || name.endsWith("_hub")) {
-            return true;
-        }
-        if (!Bukkit.getWorlds().isEmpty() && world.equals(Bukkit.getWorlds().get(0))) {
-            return true;
-        }
-        return false;
+        return new DisplayManager(plugin, configManager, logger).isHubWorld(world);
     }
 
     public Set<UUID> getSessionJoinedPlayers() {

@@ -14,7 +14,7 @@
 The plugin operates as a self-contained CPMK companion module that performs the following tasks:
 - **Event Bus Listening**: Listens strictly to CPMK event payloads (`MinigameStartEvent` and `MinigameConcludeEvent`) via `rga-api` without coupling to `rga-core` internals.
 - **Interactive Component Formatting**: Formats interactive chat broadcasts with hover cards and clickable action buttons (`[Spectate]`, `[View Stats]`).
-- **Contextual World Routing & Allowed-Worlds Scoreboards**: Mounts Hub sidebars exclusively in whitelisted `allowed-worlds` evaluated deterministically on PaperMC `PlayerChangedWorldEvent`.
+- **Contextual World Routing & Allowed-Worlds Scoreboards**: Mounts Hub sidebars exclusively in whitelisted `allowed-worlds` (supporting exact names and wildcard patterns like `session_hub_*`), evaluated deterministically on PaperMC `PlayerChangedWorldEvent`. Automatically identifies and unmounts scoreboards in dynamic session worlds (`session_<mode>_<timestamp>_<uuid>`).
 - **Flicker-Free Scoreboard Ticker**: Updates sidebar lines every 20 ticks (1.0 second) without unregistering/re-registering Objective instances.
 - **Non-Blocking Career Stats Cache (`CareerCacheManager`)**: Hydrates wins, games played, and favorite minigames asynchronously on join and mutates in-memory instantly on match conclusion for $O(1)$ reads.
 - **Participant Filtering**: Filters online players so active match participants are not spammed with broadcasts during matches.
@@ -32,8 +32,9 @@ The plugin operates as a self-contained CPMK companion module that performs the 
 
 ### 2.2 Allowed-Worlds Pattern & Scoreboard Provisioning Rules
 - **Allowed-Worlds Pattern**: Scoreboard visibility is bound strictly to `PlayerChangedWorldEvent` and `PlayerJoinEvent`, completely eliminating teleport timing race conditions.
+- **Dynamic Session World Evaluation**: Dynamically generated session worlds (`session_<mode>_<timestamp>_<uuid>`) are automatically evaluated as non-hub worlds and unmounted unless explicitly matched in `scoreboard.allowed-worlds`.
 - **Margin Number Suppression**: Sidebar scoreboards across all CPMK minigames apply PaperMC's `objective.numberFormat(NumberFormat.blank())` on sidebar lines to eliminate default red numbers.
-- **Flicker-Free Periodic Refresh**: Line text changes are applied directly to objective score names without unregistering objective slots.
+- **Flicker-Free Periodic Refresh**: Line text changes are applied directly to objective score names without unregistering objective slots. `ScoreboardTicker` ignores dynamic session worlds unless explicitly routed.
 - **Teardown & Cleanup**: On `MinigameConcludeEvent` or transferring to non-allowed worlds, player scoreboards are reset (`player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard())`).
 
 ### 2.3 Solo QA Developer Mode (`initialPlayerCount == 1`)
@@ -128,7 +129,7 @@ discord:
 ### Parameter Reference
 
 - `hub-world-name` (`string`): The default Hub world name.
-- `scoreboard.allowed-worlds` (`list`): Lowercased list of worlds where the Hub sidebar displays. All other worlds unmount the sidebar.
+- `scoreboard.allowed-worlds` (`list`): Lowercased list of worlds where the Hub sidebar displays (supports exact names and wildcard patterns like `session_hub_*`). Dynamically spawned session worlds (`session_*`) are unmounted by default unless explicitly matched. All other worlds unmount the sidebar.
 - `scoreboard.title` (`string`): MiniMessage formatted title for the Hub sidebar.
 - `scoreboard.lines` (`list`): MiniMessage lines supporting `%player_name%`, `%vault_group%`, `%rga_minigame%`, `%rga_match_state%`, `%rga_stat_total_wins%`, `%rga_stat_games_played%`, `%rga_stat_favorite_game%`, and `%rga_active_lobbies%`.
 - `notifications.first-join-broadcast` (`string`): Public network chat broadcast template when a new player joins for the first time.

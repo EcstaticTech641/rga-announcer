@@ -336,15 +336,54 @@ public class DisplayManager implements Listener {
         }
     }
 
+    public boolean isSessionWorldName(@Nullable String worldName) {
+        if (worldName == null || worldName.isBlank()) return false;
+        String name = worldName.toLowerCase();
+        return name.startsWith("session_");
+    }
+
     public boolean isHubWorldName(@Nullable String worldName) {
         if (worldName == null || worldName.isBlank()) return true;
         String name = worldName.toLowerCase();
         Set<String> allowed = (configManager != null) ? configManager.getAllowedWorlds() : Set.of("world_hub", "hub", "lobby");
-        if (allowed.contains(name)) {
+
+        // 1. Explicit Routing / Whitelist evaluation (Exact match or Wildcard pattern)
+        if (isWorldAllowed(name, allowed)) {
             return true;
         }
+
+        // 2. Dynamic session world evaluation: session_<mode>_<timestamp>_<uuid>
+        // Unless explicitly whitelisted in step 1, dynamic session world instances return false.
+        if (isSessionWorldName(name)) {
+            return false;
+        }
+
+        // 3. Fallback checks for static hub worlds
         String configuredHub = (configManager != null) ? configManager.getHubWorldName().toLowerCase() : "world_hub";
         return name.equalsIgnoreCase(configuredHub) || name.equals("world") || name.equals("hub") || name.contains("hub") || name.endsWith("_hub");
+    }
+
+    private boolean isWorldAllowed(String worldName, Set<String> allowedWorlds) {
+        if (allowedWorlds.contains(worldName)) {
+            return true;
+        }
+        for (String allowed : allowedWorlds) {
+            if (allowed.contains("*")) {
+                String[] parts = allowed.split("\\*", -1);
+                StringBuilder regex = new StringBuilder("^");
+                for (int i = 0; i < parts.length; i++) {
+                    if (i > 0) {
+                        regex.append(".*");
+                    }
+                    regex.append(java.util.regex.Pattern.quote(parts[i]));
+                }
+                regex.append("$");
+                if (worldName.matches(regex.toString())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public boolean isHubWorld(@Nullable World world) {
